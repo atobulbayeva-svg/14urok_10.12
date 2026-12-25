@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { StoneMark } from './Logo.tsx'
+import { OrderForm, ORDER_EMAIL } from './OrderForm.tsx'
 import { ProductPhoto } from './ProductPhoto.tsx'
 import { products, unsplash, type Category, type Product } from './products.ts'
 
@@ -40,7 +41,6 @@ function App() {
   const [filter, setFilter] = useState<Filter>('Все')
   const [cart, setCart] = useState<Cart>(loadCart)
   const [open, setOpen] = useState(false)
-  const [status, setStatus] = useState('')
 
   useEffect(() => {
     try {
@@ -69,7 +69,6 @@ function App() {
   const total = items.reduce((sum, p) => sum + cart[p.id] * p.price, 0)
 
   function change(id: string, delta: number) {
-    setStatus('')
     setCart((current) => {
       const next = { ...current, [id]: (current[id] ?? 0) + delta }
       if (next[id] <= 0) delete next[id]
@@ -77,15 +76,6 @@ function App() {
     })
   }
 
-  async function copyOrder() {
-    const lines = items.map((p) => `${p.title} × ${cart[p.id]} = ${money(p.price * cart[p.id])}`)
-    try {
-      await navigator.clipboard.writeText([...lines, `Итого: ${money(total)}`].join('\n'))
-      setStatus('Заказ скопирован ✓')
-    } catch {
-      setStatus('Не удалось скопировать')
-    }
-  }
 
   return (
     <>
@@ -186,6 +176,7 @@ function App() {
       <footer>
         <div className="container">
           <strong className="logo-word">TAMGA</strong>
+          <a href={`mailto:${ORDER_EMAIL}`}>Заказы: {ORDER_EMAIL}</a>
           <span>Демонстрационный магазин: товары и цены указаны для примера.</span>
           <details className="credits">
             <summary>Источники фото</summary>
@@ -230,9 +221,10 @@ function App() {
                 </div>
                 <div className="summary">
                   <div className="row total"><span>Итого</span><strong>{money(total)}</strong></div>
-                  <button className="btn primary large wide" onClick={copyOrder}>Скопировать заказ</button>
-                  <p role="status">{status}</p>
-                  <small>Онлайн-оформление и оплата пока не подключены.</small>
+                  <OrderForm
+                    lines={items.map((p) => `${p.title} × ${cart[p.id]} = ${money(p.price * cart[p.id])}`)}
+                    total={money(total)}
+                  />
                 </div>
               </>
             )}
