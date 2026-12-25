@@ -1,19 +1,26 @@
-import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined'
-import LightModeOutlined from '@mui/icons-material/LightModeOutlined'
-import IconButton from '@mui/material/IconButton'
-import Tooltip from '@mui/material/Tooltip'
-import { useColorScheme } from '@mui/material/styles'
+import { MoonIcon, SunIcon } from 'lucide-react'
+import { useState } from 'react'
+import { Button } from '@/components/ui/button.tsx'
 
 export function ThemeToggle() {
-  const { mode, systemMode, setMode } = useColorScheme()
-  const dark = (mode === 'system' ? systemMode : mode) === 'dark'
-  const label = dark ? 'Включить светлую тему' : 'Включить тёмную тему'
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'light')
+  const dark = theme === 'dark'
 
+  function toggle() {
+    const next = dark ? 'light' : 'dark'
+    document.documentElement.dataset.theme = next
+    try {
+      localStorage.setItem('theme', next)
+    } catch {
+      // тема переключится и без сохранения
+    }
+    setTheme(next)
+  }
+
+  const label = dark ? 'Включить светлую тему' : 'Включить тёмную тему'
   return (
-    <Tooltip title={label}>
-      <IconButton aria-label={label} onClick={() => setMode(dark ? 'light' : 'dark')}>
-        {dark ? <LightModeOutlined /> : <DarkModeOutlined />}
-      </IconButton>
-    </Tooltip>
+    <Button variant="ghost" size="icon" onClick={toggle} aria-label={label} title={label}>
+      {dark ? <SunIcon /> : <MoonIcon />}
+    </Button>
   )
 }

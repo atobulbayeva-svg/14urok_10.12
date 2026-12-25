@@ -1,33 +1,14 @@
-import Add from '@mui/icons-material/Add'
-import Close from '@mui/icons-material/Close'
-import ExpandMore from '@mui/icons-material/ExpandMore'
-import Remove from '@mui/icons-material/Remove'
-import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined'
-import Accordion from '@mui/material/Accordion'
-import AccordionDetails from '@mui/material/AccordionDetails'
-import AccordionSummary from '@mui/material/AccordionSummary'
-import AppBar from '@mui/material/AppBar'
-import Avatar from '@mui/material/Avatar'
-import Badge from '@mui/material/Badge'
-import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
-import Card from '@mui/material/Card'
-import CardActions from '@mui/material/CardActions'
-import CardContent from '@mui/material/CardContent'
-import Chip from '@mui/material/Chip'
-import Container from '@mui/material/Container'
-import Divider from '@mui/material/Divider'
-import Drawer from '@mui/material/Drawer'
-import IconButton from '@mui/material/IconButton'
-import Link from '@mui/material/Link'
-import Paper from '@mui/material/Paper'
-import Stack from '@mui/material/Stack'
-import Toolbar from '@mui/material/Toolbar'
-import Typography from '@mui/material/Typography'
+import { MinusIcon, PlusIcon, ShoppingCartIcon } from 'lucide-react'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion.tsx'
+import { Badge } from '@/components/ui/badge.tsx'
+import { Button } from '@/components/ui/button.tsx'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card.tsx'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet.tsx'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx'
 import { useEffect, useState } from 'react'
 import { StoneMark } from './Logo.tsx'
 import { OrderForm, ORDER_PHONE, WHATSAPP_URL } from './OrderForm.tsx'
-import { photoSx, ProductPhoto } from './ProductPhoto.tsx'
+import { ProductPhoto } from './ProductPhoto.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
 import { products, unsplash, type Category, type Product } from './products.ts'
 
@@ -63,11 +44,11 @@ const nav = [['#catalog', 'Каталог'], ['#branding', 'Брендирова
 
 function Stepper({ product, qty, onChange }: { product: Product; qty: number; onChange: (delta: number) => void }) {
   return (
-    <Paper variant="outlined" sx={{ display: 'inline-flex', flexShrink: 0, alignItems: 'center', justifyContent: 'space-between', borderRadius: 8 }}>
-      <IconButton aria-label={`Убрать: ${product.title}`} onClick={() => onChange(-1)}><Remove fontSize="small" /></IconButton>
-      <Typography component="span" sx={{ minWidth: 28, textAlign: 'center', fontWeight: 700 }}>{qty}</Typography>
-      <IconButton aria-label={`Добавить: ${product.title}`} onClick={() => onChange(1)}><Add fontSize="small" /></IconButton>
-    </Paper>
+    <div className="inline-flex shrink-0 items-center justify-between gap-1">
+      <Button variant="outline" size="icon" aria-label={`Убрать: ${product.title}`} onClick={() => onChange(-1)}><MinusIcon /></Button>
+      <span className="w-7 text-center text-sm font-medium">{qty}</span>
+      <Button variant="outline" size="icon" aria-label={`Добавить: ${product.title}`} onClick={() => onChange(1)}><PlusIcon /></Button>
+    </div>
   )
 }
 
@@ -101,194 +82,173 @@ function App() {
 
   return (
     <>
-      <AppBar position="sticky" color="default" elevation={2} sx={{ bgcolor: 'background.paper', backgroundImage: 'none' }}>
-        <Container>
-          <Toolbar disableGutters sx={{ flexWrap: { xs: 'wrap', md: 'nowrap' }, justifyContent: 'space-between', columnGap: 2, pt: { xs: 1, md: 0 } }}>
-            <Link href="#top" underline="none" color="inherit" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Box component={StoneMark} sx={{ width: 40, height: 37 }} />
-              <Typography component="span" sx={{ fontSize: '1.2rem', fontWeight: 800, letterSpacing: '0.22em' }}>TAMGA</Typography>
-            </Link>
-            <Box component="nav" sx={{ display: 'flex', order: { xs: 3, md: 0 }, width: { xs: '100%', md: 'auto' }, overflowX: 'auto' }}>
-              {nav.map(([href, label]) => (
-                <Button key={href} href={href} color="inherit" sx={{ flexShrink: 0 }}>{label}</Button>
-              ))}
-            </Box>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <ThemeToggle />
-              <Button
-                variant="contained"
-                color="secondary"
-                onClick={() => setOpen(true)}
-                startIcon={<Badge badgeContent={count} color="primary"><ShoppingCartOutlined /></Badge>}
-              >
-                Корзина
-              </Button>
-            </Stack>
-          </Toolbar>
-        </Container>
-      </AppBar>
-
-      <Container component="section" id="top" sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '1.1fr 1fr' }, alignItems: 'center', gap: 6, py: { xs: 4, md: 9 } }}>
-        <Box>
-          <Chip label="Tamga. Ваш знак остаётся" color="primary" variant="outlined" />
-          <Typography variant="h1" sx={{ my: 2.5 }}>
-            Оставьте <Box component="em" sx={{ fontStyle: 'normal', color: 'primary.main' }}>свой знак</Box>
-          </Typography>
-          <Typography sx={{ maxWidth: '32rem', mb: 4, color: 'text.secondary', fontSize: '1.1rem' }}>
-            Одежда, посуда, канцелярия и подарки для команды, клиентов и мероприятий — с вашим логотипом.
-          </Typography>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-            <Button href="#catalog" variant="contained" size="large">Смотреть каталог</Button>
-            <Button href="#branding" variant="outlined" size="large">Как это работает</Button>
-          </Stack>
-          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mt: 4 }}>
-            {['Печать', 'Вышивка', 'Гравировка'].map((perk) => <Chip key={perk} label={perk} />)}
-          </Stack>
-        </Box>
-        <Box aria-hidden="true" sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, pb: 4 }}>
-          {heroPhotos.map((id, i) => (
-            <Paper key={id} elevation={4} sx={{ overflow: 'hidden', aspectRatio: '1', borderRadius: 3, transform: i % 2 ? 'translateY(2rem)' : 'none' }}>
-              <Box component="img" src={unsplash(id)} alt="" sx={photoSx} />
-            </Paper>
-          ))}
-        </Box>
-      </Container>
-
-      <Container component="main" sx={{ pb: 10 }}>
-        <section id="catalog">
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: { md: 'center' }, my: 3 }}>
-            <Typography variant="h2">Каталог</Typography>
-            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', justifyContent: { md: 'flex-end' } }}>
-              {filters.map((f) => (
-                <Chip
-                  key={f}
-                  label={f}
-                  color={f === filter ? 'primary' : 'default'}
-                  variant={f === filter ? 'filled' : 'outlined'}
-                  aria-pressed={f === filter}
-                  onClick={() => setFilter(f)}
-                />
-              ))}
-            </Stack>
-          </Stack>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(auto-fill, minmax(15rem, 1fr))' }, gap: { xs: 1.5, sm: 3 } }}>
-            {visible.map((p) => (
-              <Card key={p.id} component="article" sx={{ display: 'flex', flexDirection: 'column', transition: 'box-shadow 0.2s', '&:hover': { boxShadow: 8 } }}>
-                <Box sx={{ position: 'relative', aspectRatio: '1', overflow: 'hidden', bgcolor: '#e9e2d3' }}>
-                  <ProductPhoto product={p} />
-                  <Box component={StoneMark} sx={{ position: 'absolute', right: 8, bottom: 8, width: { xs: 32, sm: 48 } }} />
-                </Box>
-                <CardContent sx={{ flexGrow: 1, p: { xs: 1.5, sm: 2 } }}>
-                  <Typography variant="overline" sx={{ display: 'block', lineHeight: 1.4, mb: 0.5, color: 'primary.main' }}>{p.category}</Typography>
-                  <Typography variant="h3" sx={{ mb: 0.5, overflowWrap: 'anywhere' }}>{p.title}</Typography>
-                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>{p.description}</Typography>
-                </CardContent>
-                <CardActions disableSpacing sx={{ flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between', gap: 1, p: { xs: 1.5, sm: 2 }, pt: { xs: 0, sm: 0 } }}>
-                  <Typography component="strong" sx={{ fontSize: '1.2rem', fontWeight: 800 }}>{money(p.price)}</Typography>
-                  {cart[p.id] ? (
-                    <Stepper product={p} qty={cart[p.id]} onChange={(d) => change(p.id, d)} />
-                  ) : (
-                    <Button variant="contained" onClick={() => change(p.id, 1)}>В корзину</Button>
-                  )}
-                </CardActions>
-              </Card>
+      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2 md:h-16 md:flex-nowrap md:py-0">
+          <a className="flex items-center gap-2" href="#top">
+            <StoneMark className="h-8 w-9" />
+            <span className="font-semibold tracking-[0.2em]">TAMGA</span>
+          </a>
+          <nav className="order-3 flex w-full overflow-x-auto md:order-none md:w-auto">
+            {nav.map(([href, label]) => (
+              <Button key={href} asChild variant="ghost" size="sm"><a href={href}>{label}</a></Button>
             ))}
-          </Box>
+          </nav>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Button variant="outline" onClick={() => setOpen(true)}>
+              <ShoppingCartIcon /> Корзина <Badge variant={count ? 'default' : 'secondary'}>{count}</Badge>
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <section id="top" className="mx-auto flex max-w-6xl flex-col items-center gap-6 px-4 py-16 text-center md:py-24">
+        <Badge variant="outline">Tamga. Ваш знак остаётся</Badge>
+        <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-6xl">Оставьте свой знак</h1>
+        <p className="max-w-xl text-lg text-balance text-muted-foreground">Одежда, посуда, канцелярия и подарки для команды, клиентов и мероприятий — с вашим логотипом.</p>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Button asChild size="lg"><a href="#catalog">Смотреть каталог</a></Button>
+          <Button asChild size="lg" variant="outline"><a href="#branding">Как это работает</a></Button>
+        </div>
+        <div className="flex flex-wrap justify-center gap-2">
+          {['Печать', 'Вышивка', 'Гравировка'].map((perk) => <Badge key={perk} variant="secondary">{perk}</Badge>)}
+        </div>
+        <div className="mt-6 grid w-full grid-cols-2 gap-4 md:grid-cols-4" aria-hidden="true">
+          {heroPhotos.map((id) => (
+            <div key={id} className="aspect-square overflow-hidden rounded-xl border bg-muted">
+              <img className="size-full object-cover" src={unsplash(id)} alt="" />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <main className="mx-auto flex max-w-6xl flex-col gap-20 px-4 pb-20">
+        <section id="catalog">
+          <Tabs value={filter} onValueChange={(value) => setFilter(value as Filter)}>
+            <h2 className="text-3xl font-semibold tracking-tight">Каталог</h2>
+            <TabsList>
+              {filters.map((f) => <TabsTrigger key={f} value={f}>{f}</TabsTrigger>)}
+            </TabsList>
+            <TabsContent value={filter} className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] sm:gap-4">
+              {visible.map((p) => (
+                <Card key={p.id} className="overflow-hidden pt-0">
+                  <div className="relative aspect-square overflow-hidden border-b bg-neutral-100">
+                    <ProductPhoto product={p} />
+                    <StoneMark className="absolute right-2 bottom-2 w-8 sm:w-10" />
+                  </div>
+                  <CardHeader className="flex-1 px-3 sm:px-4">
+                    <Badge variant="secondary">{p.category}</Badge>
+                    <CardTitle className="break-words">{p.title}</CardTitle>
+                    <CardDescription>{p.description}</CardDescription>
+                  </CardHeader>
+                  <CardFooter className="flex-col items-stretch gap-2 px-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+                    <strong className="text-lg font-semibold">{money(p.price)}</strong>
+                    {cart[p.id] ? (
+                      <Stepper product={p} qty={cart[p.id]} onChange={(d) => change(p.id, d)} />
+                    ) : (
+                      <Button onClick={() => change(p.id, 1)}>В корзину</Button>
+                    )}
+                  </CardFooter>
+                </Card>
+              ))}
+            </TabsContent>
+          </Tabs>
         </section>
 
-        <Box component="section" id="branding" sx={{ mt: { xs: 7, md: 10 } }}>
-          <Typography variant="h2" sx={{ mb: 3 }}>Три шага до вашего мерча</Typography>
-          <Box component="ol" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 2, p: 0, m: 0, listStyle: 'none' }}>
+        <section id="branding">
+          <h2 className="mb-6 text-3xl font-semibold tracking-tight">Три шага до вашего мерча</h2>
+          <ol className="grid gap-4 md:grid-cols-3">
             {steps.map(([title, text], i) => (
-              <Card key={title} component="li" sx={{ p: 3 }}>
-                <Avatar sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 800, mb: 2 }}>{i + 1}</Avatar>
-                <Typography variant="h3" sx={{ mb: 1 }}>{title}</Typography>
-                <Typography sx={{ color: 'text.secondary' }}>{text}</Typography>
-              </Card>
+              <li key={title}>
+                <Card className="h-full">
+                  <CardHeader>
+                    <Badge variant="outline">Шаг {i + 1}</Badge>
+                    <CardTitle>{title}</CardTitle>
+                    <CardDescription>{text}</CardDescription>
+                  </CardHeader>
+                </Card>
+              </li>
             ))}
-          </Box>
-        </Box>
+          </ol>
+        </section>
 
-        <Paper component="section" id="about" elevation={2} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '0.8fr 1.2fr' }, alignItems: 'center', gap: 4, mt: { xs: 7, md: 10 }, p: { xs: 3, md: 6 }, borderRadius: 3 }}>
-          <Box component={StoneMark} sx={{ width: '100%', maxWidth: { xs: '12rem', md: '18rem' }, justifySelf: 'center' }} />
-          <Box>
-            <Typography variant="h2" sx={{ mb: 2 }}>Знак, который остаётся</Typography>
-            <Typography sx={{ mb: 2, color: 'text.secondary' }}>Задолго до логотипов у народов степи была тамга — знак рода. Её ставили на скот, оружие, утварь и камни. По ней без слов понимали, кто перед тобой и чьё это.</Typography>
-            <Typography sx={{ mb: 2, color: 'text.secondary' }}>Времена изменились, а смысл остался. Сегодня род заменила команда, а тамгу — логотип. Мы наносим ваш знак на худи, кружки и блокноты, чтобы вещь говорила о вас, даже когда вас нет рядом.</Typography>
-            <Typography sx={{ fontSize: '1.2rem', fontWeight: 800 }}>У каждой компании есть свой знак.</Typography>
-          </Box>
-        </Paper>
-      </Container>
+        <section id="about">
+          <Card className="grid items-center gap-8 p-6 md:grid-cols-[0.8fr_1.2fr] md:p-12">
+            <StoneMark className="w-full max-w-48 justify-self-center md:max-w-72" />
+            <CardContent className="flex flex-col gap-4 px-0">
+              <h2 className="text-3xl font-semibold tracking-tight">Знак, который остаётся</h2>
+              <p className="text-muted-foreground">Задолго до логотипов у народов степи была тамга — знак рода. Её ставили на скот, оружие, утварь и камни. По ней без слов понимали, кто перед тобой и чьё это.</p>
+              <p className="text-muted-foreground">Времена изменились, а смысл остался. Сегодня род заменила команда, а тамгу — логотип. Мы наносим ваш знак на худи, кружки и блокноты, чтобы вещь говорила о вас, даже когда вас нет рядом.</p>
+              <p className="text-lg font-semibold">У каждой компании есть свой знак.</p>
+            </CardContent>
+          </Card>
+        </section>
+      </main>
 
-      <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider', py: 4, color: 'text.secondary' }}>
-        <Container>
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ justifyContent: 'space-between', mb: 2 }}>
-            <Typography component="strong" sx={{ fontWeight: 800, letterSpacing: '0.22em' }}>TAMGA</Typography>
-            <Link href={WHATSAPP_URL} target="_blank" rel="noreferrer" color="inherit">WhatsApp: {ORDER_PHONE}</Link>
+      <footer className="border-t py-8 text-sm text-muted-foreground">
+        <div className="mx-auto max-w-6xl px-4">
+          <div className="flex flex-col gap-2 md:flex-row md:justify-between">
+            <strong className="tracking-[0.2em]">TAMGA</strong>
+            <a className="hover:underline" href={WHATSAPP_URL} target="_blank" rel="noreferrer">WhatsApp: {ORDER_PHONE}</a>
             <span>Демонстрационный магазин: товары и цены указаны для примера.</span>
-          </Stack>
-          <Accordion variant="outlined" disableGutters>
-            <AccordionSummary expandIcon={<ExpandMore />}>Источники фото</AccordionSummary>
-            <AccordionDetails>
-              <Typography variant="body2">Фото иллюстративные: Unsplash и Wikimedia Commons, кадрированы и тонированы.</Typography>
-              <Box component="ul" sx={{ typography: 'body2' }}>
-                {products.filter((p) => p.credit).map((p) => (
-                  <li key={p.id}>
-                    <Link href={p.credit!.source} target="_blank" rel="noreferrer">{p.title}</Link> — {p.credit!.author},{' '}
-                    <Link href={p.credit!.licenseUrl} target="_blank" rel="noreferrer">{p.credit!.license}</Link>
-                  </li>
-                ))}
-              </Box>
-            </AccordionDetails>
+          </div>
+          <Accordion type="single" collapsible>
+            <AccordionItem value="credits">
+              <AccordionTrigger>Источники фото</AccordionTrigger>
+              <AccordionContent>
+                <p className="mb-2">Фото иллюстративные: Unsplash и Wikimedia Commons, кадрированы.</p>
+                <ul className="list-disc pl-5 [&_a]:underline">
+                  {products.filter((p) => p.credit).map((p) => (
+                    <li key={p.id}>
+                      <a href={p.credit!.source} target="_blank" rel="noreferrer">{p.title}</a> — {p.credit!.author},{' '}
+                      <a href={p.credit!.licenseUrl} target="_blank" rel="noreferrer">{p.credit!.license}</a>
+                    </li>
+                  ))}
+                </ul>
+              </AccordionContent>
+            </AccordionItem>
           </Accordion>
-        </Container>
-      </Box>
+        </div>
+      </footer>
 
-      <Drawer
-        anchor="right"
-        open={open}
-        onClose={() => setOpen(false)}
-        slotProps={{ paper: { role: 'dialog', 'aria-modal': true, 'aria-label': 'Корзина', sx: { width: 'min(27rem, 100%)', p: 3 } } }}
-      >
-        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-          <Typography variant="h2" sx={{ fontSize: '1.5rem' }}>Корзина</Typography>
-          <IconButton aria-label="Закрыть корзину" onClick={() => setOpen(false)}><Close /></IconButton>
-        </Stack>
-        {items.length === 0 ? (
-          <Box sx={{ m: 'auto', textAlign: 'center' }}>
-            <Typography role="status" sx={{ mb: 2, color: 'text.secondary' }}>{sent ? 'Спасибо! Заказ отправлен, мы свяжемся с вами.' : 'Здесь пока пусто'}</Typography>
-            <Button variant="contained" onClick={() => setOpen(false)}>Перейти к товарам</Button>
-          </Box>
-        ) : (
-          <>
-            <Stack divider={<Divider />}>
-              {items.map((p) => (
-                <Stack key={p.id} direction="row" spacing={1.5} sx={{ alignItems: 'center', py: 1.5 }}>
-                  <Avatar variant="rounded" sx={{ width: 64, height: 64, bgcolor: '#e9e2d3' }}><ProductPhoto product={p} /></Avatar>
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="body2">{p.title}</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 800 }}>{money(p.price * cart[p.id])}</Typography>
-                  </Box>
-                  <Stepper product={p} qty={cart[p.id]} onChange={(d) => change(p.id, d)} />
-                </Stack>
-              ))}
-            </Stack>
-            <Divider sx={{ mb: 2 }} />
-            <Stack direction="row" sx={{ justifyContent: 'space-between', mb: 3, fontSize: '1.3rem' }}>
-              <span>Итого</span><strong>{money(total)}</strong>
-            </Stack>
-            <OrderForm
-              items={cart}
-              onSent={() => {
-                setCart({})
-                setSent(true)
-              }}
-              lines={items.map((p) => `${p.title} × ${cart[p.id]} = ${money(p.price * cart[p.id])}`)}
-              total={money(total)}
-            />
-          </>
-        )}
-      </Drawer>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent>
+          <SheetTitle className="text-xl font-semibold">Корзина</SheetTitle>
+          {items.length === 0 ? (
+            <div className="m-auto flex flex-col items-center gap-4 text-center">
+              <p role="status" className="text-muted-foreground">{sent ? 'Спасибо! Заказ отправлен, мы свяжемся с вами.' : 'Здесь пока пусто'}</p>
+              <Button onClick={() => setOpen(false)}>Перейти к товарам</Button>
+            </div>
+          ) : (
+            <>
+              <div className="divide-y">
+                {items.map((p) => (
+                  <div key={p.id} className="flex items-center gap-3 py-3">
+                    <div className="size-16 shrink-0 overflow-hidden rounded-md border bg-neutral-100"><ProductPhoto product={p} /></div>
+                    <div className="min-w-0 flex-1 text-sm">
+                      <p>{p.title}</p>
+                      <p className="font-semibold">{money(p.price * cart[p.id])}</p>
+                    </div>
+                    <Stepper product={p} qty={cart[p.id]} onChange={(d) => change(p.id, d)} />
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-between border-t pt-4 text-lg font-semibold">
+                <span>Итого</span><span>{money(total)}</span>
+              </div>
+              <OrderForm
+                items={cart}
+                onSent={() => {
+                  setCart({})
+                  setSent(true)
+                }}
+                lines={items.map((p) => `${p.title} × ${cart[p.id]} = ${money(p.price * cart[p.id])}`)}
+                total={money(total)}
+              />
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </>
   )
 }
