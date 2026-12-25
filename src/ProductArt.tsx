@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react'
+import { tamgaPath } from './Logo.tsx'
 
-const body = { fill: '#fff', stroke: '#1c1b22', strokeWidth: 2.5, strokeLinejoin: 'round', strokeLinecap: 'round' } as const
+const body = { fill: '#fff', stroke: '#2b2926', strokeWidth: 2.5, strokeLinejoin: 'round', strokeLinecap: 'round' } as const
 const line = { ...body, fill: 'none' } as const
-const dark = { ...body, fill: '#1c1b22' } as const
+const dark = { ...body, fill: '#2b2926' } as const
 
 function Logo({ x, y, r = 13 }: { x: number; y: number; r?: number }) {
   return (
     <g transform={`translate(${x} ${y})`}>
       <circle r={r} fill="var(--accent)" />
-      <path d={`M0 ${-r * 0.55} L${r * 0.16} ${-r * 0.16} L${r * 0.55} 0 L${r * 0.16} ${r * 0.16} L0 ${r * 0.55} L${-r * 0.16} ${r * 0.16} L${-r * 0.55} 0 L${-r * 0.16} ${-r * 0.16}Z`} fill="#fff" />
+      <path d={tamgaPath} transform={`scale(${(r * 1.4) / 108}) translate(-119 -112)`} fill="none" stroke="#fff" strokeWidth="13" strokeLinecap="round" />
     </g>
   )
 }
@@ -85,7 +86,7 @@ const art: Record<string, ReactNode> = {
 export function ProductArt({ id }: { id: string }) {
   return (
     <svg className="art" viewBox="0 0 200 160" aria-hidden="true">
-      <ellipse cx="100" cy="150" rx="58" ry="5" fill="#1c1b22" opacity="0.1" />
+      <ellipse cx="100" cy="150" rx="58" ry="5" fill="#2b2926" opacity="0.1" />
       {art[id]}
     </svg>
   )

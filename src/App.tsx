@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { StoneMark } from './Logo.tsx'
 import { ProductArt } from './ProductArt.tsx'
 import { products, type Category, type Product } from './products.ts'
 
@@ -90,10 +91,11 @@ function App() {
     <>
       <header className="header">
         <div className="container header-inner">
-          <a className="logo" href="#top"><span className="logo-mark">✦</span>Сувенирка</a>
+          <a className="logo" href="#top"><StoneMark className="logo-mark" /><span className="logo-word">TAMGA</span></a>
           <nav>
             <a href="#catalog">Каталог</a>
             <a href="#branding">Брендирование</a>
+            <a href="#about">О бренде</a>
           </nav>
           <button className="btn dark" onClick={() => setOpen(true)}>
             Корзина <span className="badge">{count}</span>
@@ -103,8 +105,8 @@ function App() {
 
       <section className="hero container" id="top">
         <div>
-          <span className="eyebrow">Корпоративные подарки и мерч</span>
-          <h1>Сувениры, которые <em>носят ваш бренд</em></h1>
+          <span className="eyebrow">Tamga. Ваш знак остаётся</span>
+          <h1>Сувениры, которые <em>несут ваш знак</em></h1>
           <p>Одежда, посуда, канцелярия и подарки для команды, клиентов и мероприятий — с вашим логотипом.</p>
           <div className="actions">
             <a className="btn primary large" href="#catalog">Смотреть каталог</a>
@@ -169,11 +171,20 @@ function App() {
             <li><strong>Согласуете макет</strong><span>Производство начинается после вашего одобрения.</span></li>
           </ol>
         </section>
+        <section id="about" className="about">
+          <StoneMark className="about-mark" />
+          <div>
+            <h2>Знак, который остаётся</h2>
+            <p>Задолго до логотипов у народов степи была тамга — знак рода. Её ставили на скот, оружие, утварь и камни. По ней без слов понимали, кто перед тобой и чьё это.</p>
+            <p>Времена изменились, а смысл остался. Сегодня род заменила команда, а тамгу — логотип. Мы наносим ваш знак на худи, кружки и блокноты, чтобы вещь говорила о вас, даже когда вас нет рядом.</p>
+            <p className="slogan">У каждой компании есть свой знак.</p>
+          </div>
+        </section>
       </main>
 
       <footer>
         <div className="container">
-          <strong>✦ Сувенирка</strong>
+          <strong className="logo-word">TAMGA</strong>
           <span>Демонстрационный магазин: товары и цены указаны для примера.</span>
         </div>
       </footer>
