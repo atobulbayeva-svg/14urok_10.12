@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { StoneMark } from './Logo.tsx'
-import { ProductArt } from './ProductArt.tsx'
-import { products, type Category, type Product } from './products.ts'
+import { ProductPhoto } from './ProductPhoto.tsx'
+import { products, unsplash, type Category, type Product } from './products.ts'
 
 type Cart = Record<string, number>
 type Filter = Category | 'Все'
 
 const filters: Filter[] = ['Все', 'Национальные сувениры', 'Одежда', 'Посуда', 'Канцелярия', 'Аксессуары']
 const money = (value: number) => `${value.toLocaleString('ru-RU')} ₸`
-const heroItems = ['hoodie', 'mug', 'bag', 'bottle']
+const heroPhotos = ['1649931297407-b284db917e47', '1581655353564-df123a1eb820', '1601142189538-ff180a78aef6', '1650959858546-d09833d5317b']
 
 function loadCart(): Cart {
   try {
@@ -119,9 +119,9 @@ function App() {
           </ul>
         </div>
         <div className="collage" aria-hidden="true">
-          {heroItems.map((id) => (
-            <div className="tile" key={id} style={{ background: products.find((p) => p.id === id)?.color }}>
-              <ProductArt id={id} />
+          {heroPhotos.map((id) => (
+            <div className="tile" key={id}>
+              <img src={unsplash(id)} alt="" />
             </div>
           ))}
         </div>
@@ -142,9 +142,10 @@ function App() {
           <div className="grid">
             {visible.map((p) => (
               <article className="card" key={p.id}>
-                <div className="picture" style={{ background: p.color }}>
+                <div className="picture">
                   <span className="tag">{p.category}</span>
-                  <ProductArt id={p.id} />
+                  <ProductPhoto product={p} />
+                  <StoneMark className="stamp" />
                 </div>
                 <div className="card-body">
                   <h3>{p.title}</h3>
@@ -186,6 +187,18 @@ function App() {
         <div className="container">
           <strong className="logo-word">TAMGA</strong>
           <span>Демонстрационный магазин: товары и цены указаны для примера.</span>
+          <details className="credits">
+            <summary>Источники фото</summary>
+            <p>Фото иллюстративные: Unsplash и Wikimedia Commons, кадрированы и тонированы.</p>
+            <ul>
+              {products.filter((p) => p.credit).map((p) => (
+                <li key={p.id}>
+                  <a href={p.credit!.source} target="_blank" rel="noreferrer">{p.title}</a> — {p.credit!.author},{' '}
+                  <a href={p.credit!.licenseUrl} target="_blank" rel="noreferrer">{p.credit!.license}</a>
+                </li>
+              ))}
+            </ul>
+          </details>
         </div>
       </footer>
 
@@ -206,7 +219,7 @@ function App() {
                 <div className="lines">
                   {items.map((p) => (
                     <div className="line" key={p.id}>
-                      <div className="thumb" style={{ background: p.color }}><ProductArt id={p.id} /></div>
+                      <div className="thumb"><ProductPhoto product={p} /></div>
                       <div className="line-info">
                         <span>{p.title}</span>
                         <strong>{money(p.price * cart[p.id])}</strong>

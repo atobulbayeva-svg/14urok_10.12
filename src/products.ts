@@ -1,28 +1,48 @@
 export type Category = 'Национальные сувениры' | 'Одежда' | 'Посуда' | 'Канцелярия' | 'Аксессуары'
 
+export type Credit = { author: string; license: string; licenseUrl: string; source: string }
+
 export type Product = {
   id: string
   title: string
   description: string
   category: Category
   price: number
-  color: string
+  photo: string
+  fit?: 'contain'
+  credit?: Credit
 }
+
+// Фото для примера: Unsplash (лицензия Unsplash) и Wikimedia Commons (указаны в credit)
+export const unsplash = (id: string) => `https://images.unsplash.com/photo-${id}?w=700&h=700&fit=crop&crop=faces,center&q=75&auto=format`
+const commons = (path: string) => `https://thumb.wikimedia.org/wikipedia/commons/thumb/${path}`
+
+const bySa4 = { license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' }
+const bySa3 = { license: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/' }
+const publicDomain = { license: 'общественное достояние', licenseUrl: 'https://creativecommons.org/publicdomain/mark/1.0/' }
+const file = (name: string) => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(name)}`
 
 // Примерный ассортимент: названия и цены нужно заменить на настоящие
 export const products: Product[] = [
-  { id: 'taqiya', title: 'Тақия с вышивкой', description: 'Национальный орнамент и ваш знак', category: 'Национальные сувениры', price: 5500, color: '#f1e1c9' },
-  { id: 'yurt', title: 'Юрта сувенирная', description: 'Настольная миниатюра с табличкой компании', category: 'Национальные сувениры', price: 18500, color: '#e6ecd9' },
-  { id: 'dombra', title: 'Домбра подарочная', description: 'Декоративная, с гравировкой логотипа', category: 'Национальные сувениры', price: 24000, color: '#f3ddd0' },
-  { id: 'piala', title: 'Набор пиал', description: 'Керамика с орнаментом, подарочная коробка', category: 'Национальные сувениры', price: 11900, color: '#dbe8ec' },
-  { id: 'felt', title: 'Войлочный чехол', description: 'Войлок с орнаментом, для ноутбука или планшета', category: 'Национальные сувениры', price: 8900, color: '#ece5d6' },
-  { id: 'tshirt', title: 'Футболка с логотипом', description: 'Хлопок, печать на груди или спине', category: 'Одежда', price: 4500, color: '#e4ecff' },
-  { id: 'hoodie', title: 'Худи с вышивкой', description: 'Плотный футер, вышивка логотипа', category: 'Одежда', price: 12900, color: '#ece8ff' },
-  { id: 'cap', title: 'Кепка', description: 'Регулируемый размер, вышивка спереди', category: 'Одежда', price: 3200, color: '#fee2e2' },
-  { id: 'mug', title: 'Керамическая кружка', description: '330 мл, стойкая печать', category: 'Посуда', price: 2500, color: '#fef3c7' },
-  { id: 'bottle', title: 'Термобутылка', description: '500 мл, гравировка логотипа', category: 'Посуда', price: 6800, color: '#d1fae5' },
-  { id: 'notebook', title: 'Блокнот A5', description: 'Твёрдая обложка, тиснение', category: 'Канцелярия', price: 2900, color: '#fde68a' },
-  { id: 'pen', title: 'Металлическая ручка', description: 'Лазерная гравировка', category: 'Канцелярия', price: 900, color: '#e5e7eb' },
-  { id: 'bag', title: 'Сумка-шоппер', description: 'Плотный хлопок, шелкография', category: 'Аксессуары', price: 3500, color: '#fce7f3' },
-  { id: 'powerbank', title: 'Внешний аккумулятор', description: '10 000 мА·ч, УФ-печать', category: 'Аксессуары', price: 9500, color: '#cffafe' },
+  { id: 'togyz', title: 'Тогыз кумалак', description: 'Подарочный игровой набор с вашим знаком', category: 'Национальные сувениры', price: 21000, photo: 'https://upload.wikimedia.org/wikipedia/commons/1/17/Togyzkumalak.jpg',
+    credit: { author: 'Erasyl Balkybek', ...publicDomain, source: file('Togyzkumalak.jpg') } },
+  { id: 'dombra', title: 'Домбра подарочная', description: 'Декоративная, с гравировкой логотипа', category: 'Национальные сувениры', price: 24000, fit: 'contain', photo: commons('c/c6/Kazakh_Dombra2.png/500px-Kazakh_Dombra2.png'),
+    credit: { author: 'Mizu basyo', ...bySa3, source: file('Kazakh_Dombra2.png') } },
+  { id: 'taqiya', title: 'Тюбетейка с вышивкой', description: 'Национальный орнамент и ваш знак', category: 'Национальные сувениры', price: 5500, photo: commons('8/88/Tajik_Tubeteika-1.jpg/500px-Tajik_Tubeteika-1.jpg'),
+    credit: { author: 'Eugene Zelenko', ...bySa4, source: file('Tajik_Tubeteika-1.jpg') } },
+  { id: 'piala', title: 'Пиала с орнаментом', description: 'Керамика в подарочной коробке', category: 'Национальные сувениры', price: 11900, photo: commons('c/cf/%D0%90%D1%81%D1%82%D0%B0%D0%BD%D0%B0%2C_%D0%BD%D0%B0%D1%86%D0%BC%D1%83%D0%B7%D0%B5%D0%B9%2C_%D0%BF%D0%B8%D0%B0%D0%BB%D0%B0_%281%29.jpg/500px-%D0%90%D1%81%D1%82%D0%B0%D0%BD%D0%B0%2C_%D0%BD%D0%B0%D1%86%D0%BC%D1%83%D0%B7%D0%B5%D0%B9%2C_%D0%BF%D0%B8%D0%B0%D0%BB%D0%B0_%281%29.jpg'),
+    credit: { author: 'Nikolai Bulykin', ...bySa4, source: file('Астана,_нацмузей,_пиала_(1).jpg') } },
+  { id: 'handmade', title: 'Сувенир ручной работы', description: 'Настольный подарок в национальном стиле', category: 'Национальные сувениры', price: 8900, photo: commons('0/0c/%D0%9A%D0%B0%D0%B7%D0%B0%D1%85%D1%81%D0%BA%D0%B8%D0%B9_%D1%81%D1%83%D0%B2%D0%B5%D0%BD%D0%B8%D1%80_%D1%80%D1%83%D1%87%D0%BD%D0%BE%D0%B9_%D1%80%D0%B0%D0%B1%D0%BE%D1%82%D1%8B.jpg/500px-%D0%9A%D0%B0%D0%B7%D0%B0%D1%85%D1%81%D0%BA%D0%B8%D0%B9_%D1%81%D1%83%D0%B2%D0%B5%D0%BD%D0%B8%D1%80_%D1%80%D1%83%D1%87%D0%BD%D0%BE%D0%B9_%D1%80%D0%B0%D0%B1%D0%BE%D1%82%D1%8B.jpg'),
+    credit: { author: 'Машка кашка', ...bySa4, source: file('Казахский_сувенир_ручной_работы.jpg') } },
+  { id: 'tshirt', title: 'Футболка с логотипом', description: 'Хлопок, печать на груди или спине', category: 'Одежда', price: 4500, photo: unsplash('1581655353564-df123a1eb820') },
+  { id: 'sweatshirt', title: 'Свитшот', description: 'Мягкий футер, печать или вышивка', category: 'Одежда', price: 9900, photo: unsplash('1598273542724-f8d6723b0ed9') },
+  { id: 'hoodie', title: 'Худи с вышивкой', description: 'Плотный футер, вышивка логотипа', category: 'Одежда', price: 12900, photo: unsplash('1685354218056-cb10c98b8c88') },
+  { id: 'cap', title: 'Кепка', description: 'Регулируемый размер, вышивка спереди', category: 'Одежда', price: 3200, photo: unsplash('1521369909029-2afed882baee') },
+  { id: 'mug', title: 'Керамическая кружка', description: '330 мл, стойкая печать', category: 'Посуда', price: 2500, photo: unsplash('1650959858546-d09833d5317b') },
+  { id: 'bottle', title: 'Термобутылка', description: '500 мл, гравировка логотипа', category: 'Посуда', price: 6800, photo: unsplash('1797679564615-f55d07890bd2') },
+  { id: 'notebook', title: 'Блокнот', description: 'Плотная бумага, тиснение на обложке', category: 'Канцелярия', price: 2900, photo: unsplash('1760720962384-e470ee773c1f') },
+  { id: 'pen', title: 'Металлическая ручка', description: 'Лазерная гравировка', category: 'Канцелярия', price: 900, photo: unsplash('1546493918-8bcb44f37c8e') },
+  { id: 'headphones', title: 'Беспроводные наушники', description: 'Печать логотипа на чашах', category: 'Аксессуары', price: 19900, photo: unsplash('1618366712010-f4ae9c647dcb') },
+  { id: 'powerbank', title: 'Пауэрбанк', description: '10 000 мА·ч, УФ-печать', category: 'Аксессуары', price: 9500, photo: unsplash('1760708825913-65a50b3dc39b') },
+  { id: 'bag', title: 'Сумка-шоппер', description: 'Плотный хлопок, шелкография', category: 'Аксессуары', price: 3500, photo: unsplash('1574365569389-a10d488ca3fb') },
 ]
