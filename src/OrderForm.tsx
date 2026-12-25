@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 
-export const ORDER_EMAIL = 'a.tobulbayeva@gmail.com'
+export const ORDER_PHONE = '+7 777 922 12 21'
+export const WHATSAPP_URL = 'https://wa.me/77779221221'
 
 type Props = { lines: string[]; total: string }
 
@@ -14,9 +15,8 @@ export function OrderForm({ lines, total }: Props) {
   const [status, setStatus] = useState('')
   const [prepared, setPrepared] = useState(false)
 
-  const subject = `Заказ Tamga на ${total}`
   const body = [
-    'Здравствуйте! Хочу оформить заказ:',
+    'Здравствуйте! Хочу оформить заказ в Tamga:',
     '',
     ...lines,
     `Итого: ${total}`,
@@ -29,19 +29,18 @@ export function OrderForm({ lines, total }: Props) {
     `Комментарий: ${comment || '—'}`,
   ].join('\n')
 
-  const mailto = `mailto:${ORDER_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-  const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(ORDER_EMAIL)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+  const link = `${WHATSAPP_URL}?text=${encodeURIComponent(body)}`
 
   function submit(event: FormEvent) {
     event.preventDefault()
     setPrepared(true)
-    setStatus('Письмо готово: нажмите «Отправить» в почте.')
-    window.location.href = mailto
+    setStatus('Сообщение готово: нажмите «Отправить» в WhatsApp.')
+    window.open(link, '_blank', 'noopener')
   }
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(`Кому: ${ORDER_EMAIL}\nТема: ${subject}\n\n${body}`)
+      await navigator.clipboard.writeText(body)
       setStatus('Заказ скопирован ✓')
     } catch {
       setStatus('Не удалось скопировать')
@@ -65,16 +64,16 @@ export function OrderForm({ lines, total }: Props) {
         ))}
       </fieldset>
       <label>Комментарий<textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Тираж, сроки, пожелания по логотипу" /></label>
-      <button className="btn primary large wide" type="submit">Отправить заказ письмом</button>
+      <button className="btn primary large wide" type="submit">Заказать в WhatsApp</button>
       <p role="status">{status}</p>
       {prepared && (
         <div className="fallback">
-          <span>Почта не открылась?</span>
-          <a className="btn ghost" href={gmail} target="_blank" rel="noreferrer">Открыть в Gmail</a>
+          <span>WhatsApp не открылся?</span>
+          <a className="btn ghost" href={link} target="_blank" rel="noreferrer">Открыть WhatsApp</a>
           <button className="btn ghost" type="button" onClick={copy}>Скопировать заказ</button>
         </div>
       )}
-      <small>Заказ придёт нам только после того, как вы отправите письмо. Оплата — при получении, на сайте деньги не списываются.</small>
+      <small>Заказ придёт нам только после того, как вы отправите сообщение в WhatsApp. Оплата — при получении, на сайте деньги не списываются.</small>
     </form>
   )
 }
