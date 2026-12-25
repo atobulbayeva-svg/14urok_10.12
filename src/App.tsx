@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { products, type Category } from './products.ts'
+import { ProductArt } from './ProductArt.tsx'
+import { products, type Category, type Product } from './products.ts'
 
 type Cart = Record<string, number>
 type Filter = Category | 'Все'
 
 const filters: Filter[] = ['Все', 'Одежда', 'Посуда', 'Канцелярия', 'Аксессуары']
 const money = (value: number) => `${value.toLocaleString('ru-RU')} ₸`
+const heroItems = ['hoodie', 'mug', 'bag', 'bottle']
 
 function loadCart(): Cart {
   try {
@@ -23,6 +25,16 @@ function loadCart(): Cart {
   }
 }
 
+function Stepper({ product, qty, onChange }: { product: Product; qty: number; onChange: (delta: number) => void }) {
+  return (
+    <div className="stepper">
+      <button aria-label={`Убрать: ${product.title}`} onClick={() => onChange(-1)}>−</button>
+      <span>{qty}</span>
+      <button aria-label={`Добавить: ${product.title}`} onClick={() => onChange(1)}>+</button>
+    </div>
+  )
+}
+
 function App() {
   const [filter, setFilter] = useState<Filter>('Все')
   const [cart, setCart] = useState<Cart>(loadCart)
@@ -36,6 +48,19 @@ function App() {
       // корзина работает и без сохранения
     }
   }, [cart])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = ''
+    }
+  }, [open])
 
   const visible = products.filter((p) => filter === 'Все' || p.category === filter)
   const items = products.filter((p) => cart[p.id])
@@ -55,7 +80,7 @@ function App() {
     const lines = items.map((p) => `${p.title} × ${cart[p.id]} = ${money(p.price * cart[p.id])}`)
     try {
       await navigator.clipboard.writeText([...lines, `Итого: ${money(total)}`].join('\n'))
-      setStatus('Заказ скопирован')
+      setStatus('Заказ скопирован ✓')
     } catch {
       setStatus('Не удалось скопировать')
     }
@@ -64,49 +89,80 @@ function App() {
   return (
     <>
       <header className="header">
-        <a className="logo" href="#top">🎁 Сувенирка</a>
-        <nav>
-          <a href="#catalog">Каталог</a>
-          <a href="#branding">Брендирование</a>
-        </nav>
-        <button className="primary" onClick={() => setOpen(true)}>Корзина · {count}</button>
+        <div className="container header-inner">
+          <a className="logo" href="#top"><span className="logo-mark">✦</span>Сувенирка</a>
+          <nav>
+            <a href="#catalog">Каталог</a>
+            <a href="#branding">Брендирование</a>
+          </nav>
+          <button className="btn dark" onClick={() => setOpen(true)}>
+            Корзина <span className="badge">{count}</span>
+          </button>
+        </div>
       </header>
 
-      <section className="hero" id="top">
-        <h1>Сувениры с вашим логотипом</h1>
-        <p>Одежда, посуда, канцелярия и подарки для команды, клиентов и мероприятий.</p>
-        <a className="primary" href="#catalog">Смотреть каталог</a>
+      <section className="hero container" id="top">
+        <div>
+          <span className="eyebrow">Корпоративные подарки и мерч</span>
+          <h1>Сувениры, которые <em>носят ваш бренд</em></h1>
+          <p>Одежда, посуда, канцелярия и подарки для команды, клиентов и мероприятий — с вашим логотипом.</p>
+          <div className="actions">
+            <a className="btn primary large" href="#catalog">Смотреть каталог</a>
+            <a className="btn ghost large" href="#branding">Как это работает</a>
+          </div>
+          <ul className="perks">
+            <li>Печать</li>
+            <li>Вышивка</li>
+            <li>Гравировка</li>
+          </ul>
+        </div>
+        <div className="collage" aria-hidden="true">
+          {heroItems.map((id) => (
+            <div className="tile" key={id} style={{ background: products.find((p) => p.id === id)?.color }}>
+              <ProductArt id={id} />
+            </div>
+          ))}
+        </div>
       </section>
 
-      <main>
+      <main className="container">
         <section id="catalog">
-          <h2>Каталог</h2>
-          <div className="filters">
-            {filters.map((f) => (
-              <button key={f} className={f === filter ? 'chip active' : 'chip'} onClick={() => setFilter(f)}>
-                {f}
-              </button>
-            ))}
+          <div className="section-head">
+            <h2>Каталог</h2>
+            <div className="filters">
+              {filters.map((f) => (
+                <button key={f} className={f === filter ? 'chip active' : 'chip'} aria-pressed={f === filter} onClick={() => setFilter(f)}>
+                  {f}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="grid">
             {visible.map((p) => (
               <article className="card" key={p.id}>
-                <div className="picture" style={{ background: p.color }} aria-hidden="true">{p.icon}</div>
-                <h3>{p.title}</h3>
-                <p>{p.description}</p>
-                <div className="row">
-                  <strong>{money(p.price)}</strong>
-                  <button className="primary" onClick={() => change(p.id, 1)}>
-                    {cart[p.id] ? `В корзине: ${cart[p.id]}` : 'В корзину'}
-                  </button>
+                <div className="picture" style={{ background: p.color }}>
+                  <span className="tag">{p.category}</span>
+                  <ProductArt id={p.id} />
+                </div>
+                <div className="card-body">
+                  <h3>{p.title}</h3>
+                  <p>{p.description}</p>
+                  <div className="row">
+                    <strong className="price">{money(p.price)}</strong>
+                    {cart[p.id] ? (
+                      <Stepper product={p} qty={cart[p.id]} onChange={(d) => change(p.id, d)} />
+                    ) : (
+                      <button className="btn primary" onClick={() => change(p.id, 1)}>В корзину</button>
+                    )}
+                  </div>
                 </div>
               </article>
             ))}
           </div>
         </section>
 
-        <section id="branding">
-          <h2>Как мы наносим ваш бренд</h2>
+        <section id="branding" className="branding">
+          <h2>Три шага до вашего мерча</h2>
           <ol className="steps">
             <li><strong>Выбираете товары</strong><span>Добавьте нужные позиции и количество в корзину.</span></li>
             <li><strong>Присылаете логотип</strong><span>Подбираем способ: печать, вышивка или гравировка.</span></li>
@@ -115,33 +171,45 @@ function App() {
         </section>
       </main>
 
-      <footer>Демонстрационный магазин: товары и цены указаны для примера.</footer>
+      <footer>
+        <div className="container">
+          <strong>✦ Сувенирка</strong>
+          <span>Демонстрационный магазин: товары и цены указаны для примера.</span>
+        </div>
+      </footer>
 
       {open && (
         <div className="overlay" onClick={() => setOpen(false)}>
-          <aside className="drawer" aria-label="Корзина" onClick={(e) => e.stopPropagation()}>
+          <aside className="drawer" role="dialog" aria-modal="true" aria-label="Корзина" onClick={(e) => e.stopPropagation()}>
             <div className="row">
               <h2>Корзина</h2>
-              <button className="chip" onClick={() => setOpen(false)}>Закрыть</button>
+              <button className="close" aria-label="Закрыть корзину" autoFocus onClick={() => setOpen(false)}>×</button>
             </div>
             {items.length === 0 ? (
-              <p>Корзина пуста.</p>
+              <div className="empty">
+                <p>Здесь пока пусто</p>
+                <button className="btn primary" onClick={() => setOpen(false)}>Перейти к товарам</button>
+              </div>
             ) : (
               <>
-                {items.map((p) => (
-                  <div className="row line" key={p.id}>
-                    <span>{p.title}<br /><small>{money(p.price * cart[p.id])}</small></span>
-                    <span className="qty">
-                      <button className="chip" aria-label={`Убрать: ${p.title}`} onClick={() => change(p.id, -1)}>−</button>
-                      {cart[p.id]}
-                      <button className="chip" aria-label={`Добавить: ${p.title}`} onClick={() => change(p.id, 1)}>+</button>
-                    </span>
-                  </div>
-                ))}
-                <p className="total">Итого: {money(total)}</p>
-                <button className="primary wide" onClick={copyOrder}>Скопировать заказ</button>
-                <p role="status">{status}</p>
-                <p><small>Онлайн-оформление и оплата пока не подключены.</small></p>
+                <div className="lines">
+                  {items.map((p) => (
+                    <div className="line" key={p.id}>
+                      <div className="thumb" style={{ background: p.color }}><ProductArt id={p.id} /></div>
+                      <div className="line-info">
+                        <span>{p.title}</span>
+                        <strong>{money(p.price * cart[p.id])}</strong>
+                      </div>
+                      <Stepper product={p} qty={cart[p.id]} onChange={(d) => change(p.id, d)} />
+                    </div>
+                  ))}
+                </div>
+                <div className="summary">
+                  <div className="row total"><span>Итого</span><strong>{money(total)}</strong></div>
+                  <button className="btn primary large wide" onClick={copyOrder}>Скопировать заказ</button>
+                  <p role="status">{status}</p>
+                  <small>Онлайн-оформление и оплата пока не подключены.</small>
+                </div>
               </>
             )}
           </aside>
