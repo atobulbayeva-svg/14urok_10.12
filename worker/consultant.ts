@@ -1,5 +1,6 @@
 import type { Draft, FunctionCall } from '../src/consultant-types.ts'
 import { lineSum, MIN_ORDER, products, WHOLESALE_FROM, WHOLESALE_PERCENT, type Category, type Product } from '../src/products.ts'
+import { findPrices, linePrices, unitPrices, unknownPrices } from './prices.ts'
 
 // Другие модели не подставлять: часть моделей Workers AI платные
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'
@@ -14,7 +15,7 @@ const categories: Category[] = [...new Set(products.map((p) => p.category))]
 type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } }
 type Message =
   | { role: 'system' | 'user'; content: string }
-  | { role: 'assistant'; content: string | null; tool_calls: ToolCall[] }
+  | { role: 'assistant'; content: string | null; tool_calls?: ToolCall[] }
   | { role: 'tool'; content: string; tool_call_id: string }
 type Completion = { choices?: { message?: { content?: string | null; tool_calls?: ToolCall[] } }[] }
 
@@ -166,7 +167,7 @@ export function calculateTotal(raw: unknown) {
 const normalize = (title: string) => title.trim().toLowerCase().replaceAll('ё', 'е')
 
 // Общая проверка для черновика и подтверждения: берём только названия и количество
-export function buildDraft(items: unknown): { draft: Draft; error?: undefined } | { draft?: undefined; error: string } {
+export function buildDraft(items: unknown): { draft: Draft; error?: undefined; short?: undefined } | { draft?: undefined; error: string; short?: number } {
   if (!Array.isArray(items) || items.length === 0 || items.length > 50) return { error: 'Нужен список items от 1 до 50 позиций.' }
 
   const quantities = new Map<Product, number>()
@@ -182,7 +183,7 @@ export function buildDraft(items: unknown): { draft: Draft; error?: undefined } 
 
   const lines = [...quantities].map(([p, quantity]) => ({ title: p.title, price: p.price, quantity, sum: lineSum(p.price, quantity) }))
   const total = lines.reduce((sum, line) => sum + line.sum, 0)
-  if (total < MIN_ORDER) return { error: `Минимальный заказ ${MIN_ORDER.toLocaleString('ru-RU')} ₸, а выбрано на ${total.toLocaleString('ru-RU')} ₸.` }
+  if (total < MIN_ORDER) return { error: `Минимальный заказ ${MIN_ORDER.toLocaleString('ru-RU')} ₸, а выбрано на ${total.toLocaleString('ru-RU')} ₸.`, short: total }
   return { draft: { items: lines, total } }
 }
 
@@ -199,6 +200,8 @@ function search(raw: unknown) {
     args,
     result: { ...(error && { error }), count: found.length, products: found, ...(found.length === 0 && { note: 'Ничего не найдено. Так и скажи покупателю.' }) },
     log: { count: found.length, ...(error && { error }) },
+    prices: found.flatMap((p) => unitPrices(p.price_tenge)),
+    text: found.slice(0, 10).map((p) => `${p.title}: ${p.price_tenge} ₸`),
   }
 }
 
@@ -208,6 +211,8 @@ function sum(raw: unknown) {
     args,
     result: error ? { error } : { lines, total_tenge: total },
     log: { count: lines.length, ...(total !== undefined && { total }), ...(error && { error }) },
+    prices: [...lines.flatMap((l) => linePrices(l.price_tenge, l.quantity, l.sum_tenge)), ...(total !== undefined ? [total] : [])],
+    text: total === undefined ? [] : [...lines.map((l) => `${l.title} × ${l.quantity}: ${l.sum_tenge} ₸`), `Итого: ${total} ₸`],
   }
 }
 
@@ -223,12 +228,18 @@ function prepareOrder(raw: unknown) {
     draft: built.draft,
     result: built.draft ? { status: 'Черновик. Заказ не оформлен.', items: built.draft.items, total_tenge: built.draft.total } : { error },
     log: { count: built.draft?.items.length ?? 0, ...(built.draft && { total: built.draft.total }), ...(error && { error }) },
+    prices: built.draft
+      ? [...built.draft.items.flatMap((l) => linePrices(l.price, l.quantity, l.sum)), built.draft.total]
+      : built.short !== undefined ? [built.short, MIN_ORDER - built.short] : [],
+    text: built.draft
+      ? ['Черновик готов.', ...built.draft.items.map((l) => `${l.title} × ${l.quantity}: ${l.sum} ₸`), `Итого: ${built.draft.total} ₸. Проверьте и нажмите «Подтвердить».`]
+      : [`Черновика нет. ${built.error}`],
   }
 }
 
 function unknownFunction() {
   const error = 'Такой функции нет, есть только find_products, calculate_total и prepare_order.'
-  return { args: {}, result: { error }, log: { count: 0, error } }
+  return { args: {}, result: { error }, log: { count: 0, error }, prices: [], text: [] }
 }
 
 // Выполняет один запрос модели и возвращает то, что пойдёт обратно ей и в журнал
@@ -236,8 +247,10 @@ function runToolCall(call: ToolCall) {
   const name = String(call.function?.name ?? '')
   const run = name === 'find_products' ? search : name === 'calculate_total' ? sum : name === 'prepare_order' ? prepareOrder : unknownFunction
   const output = run(call.function?.arguments)
-  const { args, result, log } = output
+  const { args, result, log, prices, text } = output
   return {
+    prices,
+    text,
     draft: 'draft' in output ? output.draft : undefined,
     // в историю идут только разобранные аргументы, а не строка модели
     toolCall: { id: call.id, type: 'function' as const, function: { name, arguments: JSON.stringify(args) } },
@@ -246,11 +259,32 @@ function runToolCall(call: ToolCall) {
   }
 }
 
-// цена в ответе, например «2500 ₸» или «2 500 тенге»
-const PRICE = /\d[\d \u00a0\u202f]*\s*(₸|тенге|тг)/i
-
 // пишем суммы как на сайте: 162 000 ₸
 export const formatPrices = (text: string) => text.replace(/\d{4,}(?=\s*(₸|тенге|тг))/gi, (value) => Number(value).toLocaleString('ru-RU')).replace(/(\d) +₸/g, '$1\u00a0₸')
+
+async function ask(ai: Ai, messages: Message[], toolChoice: 'auto' | 'required' | 'none') {
+  const reply = (await ai.run(MODEL, {
+    messages,
+    tools,
+    tool_choice: toolChoice,
+    max_completion_tokens: 1000,
+    chat_template_kwargs: { enable_thinking: false },
+  } as never)) as Completion
+  return reply.choices?.[0]?.message
+}
+
+// Ответ с чужой ценой покупателю не показываем: даём модели одну попытку исправиться, потом отвечает код
+async function verifyPrices(ai: Ai, messages: Message[], answer: string, allowed: Set<number>, question: string, checked: string[]) {
+  const wrong = unknownPrices(answer, allowed, question)
+  if (wrong.length === 0) return answer
+
+  console.warn('Consultant: unknown prices', wrong)
+  const correction = `Проверка кода: сумм ${wrong.join(', ')} нет в результатах функций. Перепиши ответ покупателю, называя только цены и суммы из результатов функций. Эти числа не повторяй.`
+  const message = await ask(ai, [...messages, { role: 'assistant', content: answer }, { role: 'user', content: correction }], 'none')
+  const fixed = message?.content?.trim()
+  if (fixed && unknownPrices(fixed, allowed, question).length === 0) return fixed
+  return checked.length > 0 ? checked.join('\n') : 'Не получилось проверить цены. Посмотрите их, пожалуйста, в каталоге на сайте.'
+}
 
 export async function consult(ai: Ai, question: string) {
   const messages: Message[] = [
@@ -262,28 +296,25 @@ export async function consult(ai: Ai, question: string) {
   let mustCall = false
   // черновик из последнего вызова prepare_order
   let draft: Draft | undefined
+  // цены из результатов функций и готовый ответ на случай, если модель их исказит
+  const allowed = new Set<number>()
+  let checked: string[] = []
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-    const reply = (await ai.run(MODEL, {
-      messages,
-      tools,
-      tool_choice: round === MAX_TOOL_ROUNDS ? 'none' : mustCall ? 'required' : 'auto',
-      max_completion_tokens: 1000,
-      chat_template_kwargs: { enable_thinking: false },
-    } as never)) as Completion
-    const message = reply.choices?.[0]?.message
+    const message = await ask(ai, messages, round === MAX_TOOL_ROUNDS ? 'none' : mustCall ? 'required' : 'auto')
     const requested = message?.tool_calls ?? []
 
     if (requested.length === 0 || round === MAX_TOOL_ROUNDS) {
       const answer = message?.content?.trim()
       if (!answer) throw new Error('empty answer')
       // такой ответ покупателю не показываем: цены берутся только из функции
-      if (calls.length === 0 && PRICE.test(answer)) {
+      if (calls.length === 0 && findPrices(answer).length > 0) {
         if (mustCall) throw new Error('price without function')
         mustCall = true
         continue
       }
-      return { answer: formatPrices(answer), calls, ...(draft && { draft }) }
+      const verified = await verifyPrices(ai, messages, answer, allowed, question, checked)
+      return { answer: formatPrices(verified), calls, ...(draft && { draft }) }
     }
     mustCall = false
 
@@ -292,6 +323,9 @@ export async function consult(ai: Ai, question: string) {
     for (const d of done) {
       messages.push({ role: 'tool', tool_call_id: d.toolCall.id, content: d.content })
       calls.push(d.log)
+      for (const price of d.prices) allowed.add(price)
+      // черновик важнее всего, что модель искала после него
+      if (d.text.length > 0 && (d.log.name === 'prepare_order' || !draft)) checked = d.text
       if (d.log.name === 'prepare_order') draft = d.draft
     }
   }
