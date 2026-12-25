@@ -102,7 +102,7 @@ function App() {
       <section className="hero container" id="top">
         <div>
           <span className="eyebrow">Tamga. Ваш знак остаётся</span>
-          <h1>Сувениры, которые <em>несут ваш знак</em></h1>
+          <h1>Оставьте <em>свой знак</em></h1>
           <p>Одежда, посуда, канцелярия и подарки для команды, клиентов и мероприятий — с вашим логотипом.</p>
           <div className="actions">
             <a className="btn primary large" href="#catalog">Смотреть каталог</a>
