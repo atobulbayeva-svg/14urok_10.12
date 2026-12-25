@@ -42,6 +42,7 @@ function App() {
   const [filter, setFilter] = useState<Filter>('Все')
   const [cart, setCart] = useState<Cart>(loadCart)
   const [open, setOpen] = useState(false)
+  const [sent, setSent] = useState(false)
 
   useEffect(() => {
     try {
@@ -70,6 +71,7 @@ function App() {
   const total = items.reduce((sum, p) => sum + cart[p.id] * p.price, 0)
 
   function change(id: string, delta: number) {
+    setSent(false)
     setCart((current) => {
       const next = { ...current, [id]: (current[id] ?? 0) + delta }
       if (next[id] <= 0) delete next[id]
@@ -180,7 +182,7 @@ function App() {
       <footer>
         <div className="container">
           <strong className="logo-word">TAMGA</strong>
-          <a href={WHATSAPP_URL} target="_blank" rel="noreferrer">Заказы в WhatsApp: {ORDER_PHONE}</a>
+          <a href={WHATSAPP_URL} target="_blank" rel="noreferrer">WhatsApp: {ORDER_PHONE}</a>
           <span>Демонстрационный магазин: товары и цены указаны для примера.</span>
           <details className="credits">
             <summary>Источники фото</summary>
@@ -206,7 +208,7 @@ function App() {
             </div>
             {items.length === 0 ? (
               <div className="empty">
-                <p>Здесь пока пусто</p>
+                <p role="status">{sent ? 'Спасибо! Заказ отправлен, мы свяжемся с вами.' : 'Здесь пока пусто'}</p>
                 <button className="btn primary" onClick={() => setOpen(false)}>Перейти к товарам</button>
               </div>
             ) : (
@@ -226,6 +228,11 @@ function App() {
                 <div className="summary">
                   <div className="row total"><span>Итого</span><strong>{money(total)}</strong></div>
                   <OrderForm
+                    items={cart}
+                    onSent={() => {
+                      setCart({})
+                      setSent(true)
+                    }}
                     lines={items.map((p) => `${p.title} × ${cart[p.id]} = ${money(p.price * cart[p.id])}`)}
                     total={money(total)}
                   />

@@ -3,18 +3,20 @@ import { useState, type FormEvent } from 'react'
 export const ORDER_PHONE = '+7 777 922 12 21'
 export const WHATSAPP_URL = 'https://wa.me/77779221221'
 
-type Props = { lines: string[]; total: string }
+type Props = { items: Record<string, number>; lines: string[]; total: string; onSent: () => void }
 
-export function OrderForm({ lines, total }: Props) {
+export function OrderForm({ items, lines, total, onSent }: Props) {
   const [name, setName] = useState('')
   const [company, setCompany] = useState('')
   const [phone, setPhone] = useState('')
   const [address, setAddress] = useState('')
   const [payment, setPayment] = useState('Наличными')
   const [comment, setComment] = useState('')
-  const [status, setStatus] = useState('')
-  const [prepared, setPrepared] = useState(false)
+  const [website, setWebsite] = useState('')
+  const [sending, setSending] = useState(false)
+  const [failed, setFailed] = useState(false)
 
+  // запасной способ, если Telegram не принял заказ
   const body = [
     'Здравствуйте! Хочу оформить заказ в Tamga:',
     '',
@@ -29,31 +31,33 @@ export function OrderForm({ lines, total }: Props) {
     `Комментарий: ${comment || '—'}`,
   ].join('\n')
 
-  const link = `${WHATSAPP_URL}?text=${encodeURIComponent(body)}`
-
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
-    setPrepared(true)
-    setStatus('Сообщение готово: нажмите «Отправить» в WhatsApp.')
-    window.open(link, '_blank', 'noopener')
-  }
-
-  async function copy() {
+    if (sending) return
+    setSending(true)
+    setFailed(false)
     try {
-      await navigator.clipboard.writeText(body)
-      setStatus('Заказ скопирован ✓')
+      const res = await fetch('/api/order', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ items, name, company, phone, address, payment, comment, website }),
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      onSent()
     } catch {
-      setStatus('Не удалось скопировать')
+      setFailed(true)
+    } finally {
+      setSending(false)
     }
   }
 
   return (
     <form className="order" onSubmit={submit}>
       <h3>Оформить заказ</h3>
-      <label>Ваше имя<input required value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>
-      <label>Компания<input value={company} onChange={(e) => setCompany(e.target.value)} autoComplete="organization" /></label>
-      <label>Телефон<input required type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" /></label>
-      <label>Куда доставить<input required value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="street-address" placeholder="Город, улица, дом, офис" /></label>
+      <label>Ваше имя<input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>
+      <label>Компания<input maxLength={150} value={company} onChange={(e) => setCompany(e.target.value)} autoComplete="organization" /></label>
+      <label>Телефон<input required type="tel" maxLength={40} value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" /></label>
+      <label>Куда доставить<input required maxLength={300} value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="street-address" placeholder="Город, улица, дом, офис" /></label>
       <fieldset>
         <legend>Оплата при получении</legend>
         {['Наличными', 'Картой'].map((option) => (
@@ -63,17 +67,16 @@ export function OrderForm({ lines, total }: Props) {
           </label>
         ))}
       </fieldset>
-      <label>Комментарий<textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Тираж, сроки, пожелания по логотипу" /></label>
-      <button className="btn primary large wide" type="submit">Заказать в WhatsApp</button>
-      <p role="status">{status}</p>
-      {prepared && (
-        <div className="fallback">
-          <span>WhatsApp не открылся?</span>
-          <a className="btn ghost" href={link} target="_blank" rel="noreferrer">Открыть WhatsApp</a>
-          <button className="btn ghost" type="button" onClick={copy}>Скопировать заказ</button>
+      <label>Комментарий<textarea rows={3} maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Тираж, сроки, пожелания по логотипу" /></label>
+      <input className="trap" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={(e) => setWebsite(e.target.value)} />
+      <button className="btn primary large wide" type="submit" disabled={sending}>{sending ? 'Отправляем…' : 'Отправить заказ'}</button>
+      {failed && (
+        <div className="fallback" role="alert">
+          <span>Не получилось отправить. Напишите нам:</span>
+          <a className="btn ghost" href={`${WHATSAPP_URL}?text=${encodeURIComponent(body)}`} target="_blank" rel="noreferrer">Отправить в WhatsApp</a>
         </div>
       )}
-      <small>Заказ придёт нам только после того, как вы отправите сообщение в WhatsApp. Оплата — при получении, на сайте деньги не списываются.</small>
+      <small>Нажимая кнопку, вы передаёте нам данные формы для доставки заказа. Оплата — при получении.</small>
     </form>
   )
 }

@@ -198,3 +198,5 @@ footer .container { display: flex; flex-wrap: wrap; justify-content: space-betwe
   .about { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); }
   .about-mark { max-width: 18rem; }
 }
+.order .trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.order button:disabled { opacity: 0.6; cursor: wait; }
