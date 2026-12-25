@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.t
 import { useEffect, useState } from 'react'
 import { Consultant } from './Consultant.tsx'
 import { StoneMark } from './Logo.tsx'
+import { Offers } from './Offers.tsx'
 import { OrderForm, ORDER_PHONE, WHATSAPP_URL } from './OrderForm.tsx'
 import { ProductPhoto } from './ProductPhoto.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
@@ -68,6 +69,8 @@ function App() {
     }
   }, [cart])
 
+  const addMany = (list: { id: string; quantity: number }[]) => list.forEach((item) => change(item.id, item.quantity))
+
   const visible = products.filter((p) => filter === 'Все' || p.category === filter)
   const items = products.filter((p) => cart[p.id])
   const count = items.reduce((sum, p) => sum + cart[p.id], 0)
@@ -110,7 +113,7 @@ function App() {
       <section id="top" className="mx-auto flex max-w-6xl flex-col items-center gap-6 px-4 py-16 text-center md:py-24">
         <Badge variant="outline">Tamga. Ваш знак остаётся</Badge>
         <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-6xl">Оставьте свой знак</h1>
-        <p className="max-w-xl text-lg text-balance text-muted-foreground">Одежда, посуда, канцелярия и подарки для команды, клиентов и мероприятий — с вашим логотипом.</p>
+        <p className="max-w-xl text-lg text-balance text-muted-foreground">Концептуальные подарки и дизайнерская сувенирная продукция для ваших клиентов и партнёров.</p>
         <div className="flex flex-wrap justify-center gap-3">
           <Button asChild size="lg"><a href="#catalog">Смотреть каталог</a></Button>
           <Button asChild size="lg" variant="outline"><a href="#branding">Как это работает</a></Button>
@@ -219,7 +222,7 @@ function App() {
       <Sheet open={asking} onOpenChange={setAsking}>
         <SheetContent closeLabel="Закрыть консультанта">
           <SheetTitle className="text-xl font-semibold">Консультант</SheetTitle>
-          <Consultant onAdd={(items) => items.forEach((item) => change(item.id, item.quantity))} />
+          <Consultant onAdd={addMany} />
         </SheetContent>
       </Sheet>
 
@@ -230,6 +233,7 @@ function App() {
             <div className="m-auto flex flex-col items-center gap-4 text-center">
               <p role="status" className="text-muted-foreground">{sent ? 'Спасибо! Заказ отправлен, мы свяжемся с вами.' : 'Здесь пока пусто'}</p>
               <Button onClick={() => setOpen(false)}>Перейти к товарам</Button>
+              {!sent && <Offers cart={cart} onAdd={addMany} />}
             </div>
           ) : (
             <>
@@ -245,6 +249,7 @@ function App() {
                   </div>
                 ))}
               </div>
+              <Offers cart={cart} onAdd={addMany} />
               <div className="flex justify-between border-t pt-4 text-lg font-semibold">
                 <span>Итого</span><span>{money(total)}</span>
               </div>
