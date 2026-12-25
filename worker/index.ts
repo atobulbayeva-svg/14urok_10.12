@@ -1,5 +1,5 @@
 import { products } from '../src/products.ts'
-import { consultant } from './consultant.ts'
+import { buildDraft, consultant } from './consultant.ts'
 
 // Секреты задаются в Cloudflare: Settings → Variables and Secrets
 type Env = { AI: Ai; CONSULTANT_LIMIT?: RateLimit; TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string }
@@ -7,6 +7,20 @@ type Env = { AI: Ai; CONSULTANT_LIMIT?: RateLimit; TELEGRAM_BOT_TOKEN?: string; 
 const json = (data: unknown, status = 200) => Response.json(data, { status })
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '')
 const money = (value: number) => `${value.toLocaleString('ru-RU')} ₸`
+
+async function sendTelegram(env: Env, message: string) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return json({ error: 'not configured' }, 503)
+
+  const sent = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: message }),
+  })
+  if (!sent.ok) {
+    console.error('Telegram', sent.status)
+    return json({ error: 'telegram' }, 502)
+  }
+}
 
 async function order(request: Request, env: Env) {
   if (request.headers.get('origin') !== new URL(request.url).origin) return json({ error: 'forbidden' }, 403)
@@ -39,8 +53,6 @@ async function order(request: Request, env: Env) {
   }
   if (!name || !phone || !address || lines.length === 0) return json({ error: 'bad request' }, 400)
 
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return json({ error: 'not configured' }, 503)
-
   const message = [
     '🛍 Новый заказ Tamga',
     '',
@@ -55,16 +67,42 @@ async function order(request: Request, env: Env) {
     `Комментарий: ${text(data.comment, 1000) || '—'}`,
   ].join('\n')
 
-  const sent = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: message }),
-  })
-  if (!sent.ok) {
-    console.error('Telegram', sent.status)
-    return json({ error: 'telegram' }, 502)
+  return (await sendTelegram(env, message)) ?? json({ ok: true })
+}
+
+// Заказ из черновика консультанта: только по кнопке «Подтвердить», ничего не сохраняем
+async function confirm(request: Request, env: Env) {
+  if (request.headers.get('origin') !== new URL(request.url).origin) return json({ error: 'forbidden' }, 403)
+
+  // чтобы Telegram нельзя было завалить заказами: тот же предел, что у вопросов, но свой счётчик
+  const key = `confirm:${request.headers.get('cf-connecting-ip') ?? 'local'}`
+  if (env.CONSULTANT_LIMIT && !(await env.CONSULTANT_LIMIT.limit({ key })).success) return json({ error: 'too many requests' }, 429)
+
+  const raw = await request.text()
+  if (raw.length > 10_000) return json({ error: 'too large' }, 413)
+  let items: unknown
+  try {
+    items = (Object(JSON.parse(raw)) as Record<string, unknown>).items
+  } catch {
+    return json({ error: 'bad request' }, 400)
   }
-  return json({ ok: true })
+
+  // товары проверяем и сумму считаем заново, цены из запроса не читаем
+  const { draft, error } = buildDraft(items)
+  if (!draft) return json({ error }, 400)
+
+  const number = `T-${100_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900_000)}`
+  const message = [
+    `🤖 Заказ ${number} из консультанта Tamga`,
+    '',
+    ...draft.items.map((line) => `• ${line.title} × ${line.quantity} = ${money(line.sum)}`),
+    `Итого: ${money(draft.total)}`,
+    '',
+    'Имя и телефон консультант не спрашивает.',
+  ].join('\n')
+
+  // «Заказ принят» только если сообщение дошло
+  return (await sendTelegram(env, message)) ?? json({ number, ...draft })
 }
 
 export default {
@@ -72,6 +110,7 @@ export default {
     const { pathname } = new URL(request.url)
     if (request.method === 'POST') {
       if (pathname === '/api/order') return order(request, env)
+      if (pathname === '/api/order/confirm') return confirm(request, env)
       if (pathname === '/api/consultant') return consultant(request, env.AI, env.CONSULTANT_LIMIT)
     }
     return new Response(null, { status: 404 })

@@ -1,0 +1,75 @@
+import { useState } from 'react'
+import { Alert } from '@/components/ui/alert.tsx'
+import { Button } from '@/components/ui/button.tsx'
+import { Card, CardContent } from '@/components/ui/card.tsx'
+import type { Draft } from './consultant-types.ts'
+
+const money = (value: number) => `${value.toLocaleString('ru-RU')} ₸`
+
+type State = { step: 'draft' | 'sending' | 'cancelled' | 'failed' } | { step: 'accepted'; number: string; total: number }
+
+export function DraftCard({ draft }: { draft: Draft }) {
+  const [state, setState] = useState<State>({ step: 'draft' })
+
+  async function confirm() {
+    setState({ step: 'sending' })
+    try {
+      const res = await fetch('/api/order/confirm', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ items: draft.items.map(({ title, quantity }) => ({ title, quantity })) }),
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const order: { number: string; total: number } = await res.json()
+      setState({ step: 'accepted', number: order.number, total: order.total })
+    } catch {
+      setState({ step: 'failed' })
+    }
+  }
+
+  if (state.step === 'cancelled') {
+    return (
+      <Card>
+        <CardContent className="text-sm text-muted-foreground">Черновик отменён, заказ не оформлен.</CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-3 text-sm">
+        <h3 className="font-semibold">{state.step === 'accepted' ? 'Заказ принят' : 'Черновик заказа'}</h3>
+        {state.step === 'accepted' && (
+          <p>
+            Номер заказа: <strong>{state.number}</strong>
+          </p>
+        )}
+        <ul className="flex flex-col gap-1">
+          {draft.items.map((item) => (
+            <li key={item.title} className="flex justify-between gap-3">
+              <span>
+                {item.title} × {item.quantity}
+              </span>
+              <span className="whitespace-nowrap">{money(item.sum)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="flex justify-between gap-3 border-t pt-3 font-semibold">
+          <span>Итого</span>
+          <span>{money(state.step === 'accepted' ? state.total : draft.total)}</span>
+        </p>
+        {state.step === 'failed' && <Alert>Не получилось оформить заказ. Попробуйте ещё раз.</Alert>}
+        {state.step !== 'accepted' && (
+          <div className="flex gap-2">
+            <Button className="flex-1" disabled={state.step === 'sending'} onClick={() => void confirm()}>
+              {state.step === 'sending' ? 'Отправляю…' : 'Подтвердить'}
+            </Button>
+            <Button className="flex-1" variant="outline" disabled={state.step === 'sending'} onClick={() => setState({ step: 'cancelled' })}>
+              Отменить
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

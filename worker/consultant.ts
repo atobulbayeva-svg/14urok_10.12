@@ -1,4 +1,4 @@
-import type { FunctionCall } from '../src/consultant-types.ts'
+import type { Draft, FunctionCall } from '../src/consultant-types.ts'
 import { products, type Category, type Product } from '../src/products.ts'
 
 // Другие модели не подставлять: часть моделей Workers AI платные
@@ -6,6 +6,8 @@ const MODEL = '@cf/google/gemma-4-26b-a4b-it'
 const MAX_QUESTION = 500
 // после стольких запросов с функцией модель обязана ответить текстом
 const MAX_TOOL_ROUNDS = 3
+const MAX_DRAFT_QUANTITY = 20
+const PREPARE_ORDER_DESCRIPTION = 'Готовит черновик заказа, но не оформляет его. Вызывай, только когда покупатель просит заказать или отложить товары и назвал количество (от 1 до 20); если количество не названо, сначала спроси. Названия бери в точности из find_products, цены и сумму не передавай'
 
 const categories: Category[] = [...new Set(products.map((p) => p.category))]
 
@@ -56,13 +58,39 @@ const tools = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'prepare_order',
+      description: PREPARE_ORDER_DESCRIPTION,
+      parameters: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array',
+            description: 'Позиции черновика',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string', description: 'Название товара в точности как в каталоге' },
+                quantity: { type: 'integer', description: 'Количество штук' },
+              },
+              required: ['title', 'quantity'],
+            },
+          },
+        },
+        required: ['items'],
+      },
+    },
+  },
 ]
 
 const systemPrompt = [
   'Ты консультант интернет-магазина брендированных сувениров Tamga.',
   'О товарах, ценах и наличии ты знаешь только то, что вернула функция find_products. Ничего не придумывай и не добавляй от себя: ни товаров, ни цен, ни скидок, ни сроков.',
   'На любой вопрос о товаре, цене, наличии или подарке сначала вызови find_products, даже если кажется, что такого в магазине нет. Без вызова функции нельзя говорить, что товар есть или что его нет.',
-  'Суммы за несколько штук или несколько товаров бери только из calculate_total, сам не складывай и не умножай.',
+  'Суммы за несколько штук или несколько товаров бери только из calculate_total или prepare_order, сам не складывай и не умножай.',
+  'Функция prepare_order только готовит черновик заказа. Никогда не говори, что заказ оформлен, принят или отправлен: оформить его может только сам покупатель кнопкой «Подтвердить» под твоим ответом. Если prepare_order вернула ошибку, скажи, что черновика нет, и объясни почему.',
   'Если покупателя интересует футболка, свитшот или худи, после ответа одним коротким предложением ненавязчиво предложи к ним кепку или сумку-шоппер. Название и цену бери только из результата find_products (кепка в категории «Одежда», шоппер в категории «Аксессуары»): если их там ещё нет, сначала вызови функцию. Скидок не обещай, в других случаях ничего не навязывай.',
   'Если функция ничего не нашла, так и скажи и не предлагай товары, которых не было в результате.',
   'Отвечай по-русски, коротко, обычным текстом без разметки Markdown. Цены указывай в ₸.',
@@ -130,6 +158,27 @@ export function calculateTotal(raw: unknown) {
   return { args, error: undefined, lines, total: lines.reduce((sum, line) => sum + line.sum_tenge, 0) }
 }
 
+const normalize = (title: string) => title.trim().toLowerCase().replaceAll('ё', 'е')
+
+// Общая проверка для черновика и подтверждения: берём только названия и количество
+export function buildDraft(items: unknown): { draft: Draft; error?: undefined } | { draft?: undefined; error: string } {
+  if (!Array.isArray(items) || items.length === 0 || items.length > 50) return { error: 'Нужен список items от 1 до 50 позиций.' }
+
+  const quantities = new Map<Product, number>()
+  for (const item of items) {
+    const { title, quantity } = isRecord(item) ? item : {}
+    const product = typeof title === 'string' ? products.find((p) => normalize(p.title) === normalize(title)) : undefined
+    if (!product) return { error: `Нет товара с названием «${String(title).slice(0, 100)}». Возьми название из результата find_products.` }
+    // один товар в двух строках складываем, предел 20 действует на сумму
+    const count = typeof quantity === 'number' && Number.isInteger(quantity) && quantity >= 1 ? (quantities.get(product) ?? 0) + quantity : 0
+    if (count < 1 || count > MAX_DRAFT_QUANTITY) return { error: `Количество товара «${product.title}» должно быть целым числом от 1 до ${MAX_DRAFT_QUANTITY}.` }
+    quantities.set(product, count)
+  }
+
+  const lines = [...quantities].map(([p, quantity]) => ({ title: p.title, price: p.price, quantity, sum: p.price * quantity }))
+  return { draft: { items: lines, total: lines.reduce((sum, line) => sum + line.sum, 0) } }
+}
+
 export function findProducts({ category, max_price }: { category?: Category; max_price?: number }) {
   return products
     .filter((p: Product) => (!category || p.category === category) && (max_price === undefined || p.price <= max_price))
@@ -155,17 +204,34 @@ function sum(raw: unknown) {
   }
 }
 
+function prepareOrder(raw: unknown) {
+  const parsed = parseArguments(raw)
+  const { items } = parsed.data
+  // в журнал и в историю попадают только название и количество: цены от модели не принимаем
+  const args = { items: Array.isArray(items) ? items.map((item) => (isRecord(item) ? { title: item.title, quantity: item.quantity } : item)) : [] }
+  const built = buildDraft(items)
+  const error = built.error && `${parsed.error ? `${parsed.error} ` : ''}${built.error} Черновик не создан.`
+  return {
+    args,
+    draft: built.draft,
+    result: built.draft ? { status: 'Черновик. Заказ не оформлен.', items: built.draft.items, total_tenge: built.draft.total } : { error },
+    log: { count: built.draft?.items.length ?? 0, ...(built.draft && { total: built.draft.total }), ...(error && { error }) },
+  }
+}
+
 function unknownFunction() {
-  const error = 'Такой функции нет, есть только find_products и calculate_total.'
+  const error = 'Такой функции нет, есть только find_products, calculate_total и prepare_order.'
   return { args: {}, result: { error }, log: { count: 0, error } }
 }
 
 // Выполняет один запрос модели и возвращает то, что пойдёт обратно ей и в журнал
 function runToolCall(call: ToolCall) {
   const name = String(call.function?.name ?? '')
-  const run = name === 'find_products' ? search : name === 'calculate_total' ? sum : unknownFunction
-  const { args, result, log } = run(call.function?.arguments)
+  const run = name === 'find_products' ? search : name === 'calculate_total' ? sum : name === 'prepare_order' ? prepareOrder : unknownFunction
+  const output = run(call.function?.arguments)
+  const { args, result, log } = output
   return {
+    draft: 'draft' in output ? output.draft : undefined,
     // в историю идут только разобранные аргументы, а не строка модели
     toolCall: { id: call.id, type: 'function' as const, function: { name, arguments: JSON.stringify(args) } },
     content: JSON.stringify(result),
@@ -187,6 +253,8 @@ export async function consult(ai: Ai, question: string) {
   const calls: FunctionCall[] = []
   // становится true, если модель назвала цену, не заглянув в каталог
   let mustCall = false
+  // черновик из последнего вызова prepare_order
+  let draft: Draft | undefined
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const reply = (await ai.run(MODEL, {
@@ -208,7 +276,7 @@ export async function consult(ai: Ai, question: string) {
         mustCall = true
         continue
       }
-      return { answer: formatPrices(answer), calls }
+      return { answer: formatPrices(answer), calls, ...(draft && { draft }) }
     }
     mustCall = false
 
@@ -217,6 +285,7 @@ export async function consult(ai: Ai, question: string) {
     for (const d of done) {
       messages.push({ role: 'tool', tool_call_id: d.toolCall.id, content: d.content })
       calls.push(d.log)
+      if (d.log.name === 'prepare_order') draft = d.draft
     }
   }
   throw new Error('no answer')

@@ -4,9 +4,10 @@ import { Button } from '@/components/ui/button.tsx'
 import { Card, CardContent } from '@/components/ui/card.tsx'
 import { Label } from '@/components/ui/label.tsx'
 import { Textarea } from '@/components/ui/textarea.tsx'
-import type { FunctionCall } from './consultant-types.ts'
+import type { Draft, FunctionCall } from './consultant-types.ts'
+import { DraftCard } from './DraftCard.tsx'
 
-type Reply = { answer: string; calls: FunctionCall[] }
+type Reply = { answer: string; calls: FunctionCall[]; draft?: Draft }
 
 type Item = { id: string; quantity: number }
 
@@ -69,7 +70,8 @@ export function Consultant({ onAdd }: { onAdd: (items: Item[]) => void }) {
             <Card>
               <CardContent className="text-sm break-words whitespace-pre-wrap">{reply.answer}</CardContent>
             </Card>
-            {order && (
+            {reply.draft && <DraftCard draft={reply.draft} />}
+            {order && !reply.draft && (
               <Button
                 variant="outline"
                 disabled={added}
@@ -90,7 +92,11 @@ export function Consultant({ onAdd }: { onAdd: (items: Item[]) => void }) {
                   {reply.calls.map((call, i) => (
                     <li key={i} className="break-words">
                       <code>{call.name}({JSON.stringify(call.args)})</code> —{' '}
-                      {call.name !== 'calculate_total'
+                      {call.name === 'prepare_order'
+                        ? call.total === undefined
+                          ? 'черновик не создан'
+                          : `черновик, позиций: ${call.count}, сумма: ${call.total.toLocaleString('ru-RU')} ₸`
+                        : call.name !== 'calculate_total'
                         ? `найдено товаров: ${call.count}`
                         : call.total === undefined
                           ? 'сумма не посчитана'
