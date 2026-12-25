@@ -1,7 +1,8 @@
 import { products } from '../src/products.ts'
+import { consultant } from './consultant.ts'
 
 // Секреты задаются в Cloudflare: Settings → Variables and Secrets
-type Env = { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string }
+type Env = { AI: Ai; CONSULTANT_LIMIT?: RateLimit; TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string }
 
 const json = (data: unknown, status = 200) => Response.json(data, { status })
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '')
@@ -68,7 +69,11 @@ async function order(request: Request, env: Env) {
 
 export default {
   async fetch(request, env) {
-    if (new URL(request.url).pathname === '/api/order' && request.method === 'POST') return order(request, env)
+    const { pathname } = new URL(request.url)
+    if (request.method === 'POST') {
+      if (pathname === '/api/order') return order(request, env)
+      if (pathname === '/api/consultant') return consultant(request, env.AI, env.CONSULTANT_LIMIT)
+    }
     return new Response(null, { status: 404 })
   },
 } satisfies ExportedHandler<Env>

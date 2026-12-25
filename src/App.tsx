@@ -1,4 +1,4 @@
-import { MinusIcon, PlusIcon, ShoppingCartIcon } from 'lucide-react'
+import { MessageCircleIcon, MinusIcon, PlusIcon, ShoppingCartIcon } from 'lucide-react'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet.tsx'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx'
 import { useEffect, useState } from 'react'
+import { Consultant } from './Consultant.tsx'
 import { StoneMark } from './Logo.tsx'
 import { OrderForm, ORDER_PHONE, WHATSAPP_URL } from './OrderForm.tsx'
 import { ProductPhoto } from './ProductPhoto.tsx'
@@ -57,6 +58,7 @@ function App() {
   const [cart, setCart] = useState<Cart>(loadCart)
   const [open, setOpen] = useState(false)
   const [sent, setSent] = useState(false)
+  const [asking, setAsking] = useState(false)
 
   useEffect(() => {
     try {
@@ -95,6 +97,9 @@ function App() {
           </nav>
           <div className="flex items-center gap-2">
             <ThemeToggle />
+            <Button variant="outline" aria-label="Консультант" onClick={() => setAsking(true)}>
+              <MessageCircleIcon /> <span className="hidden sm:inline">Консультант</span>
+            </Button>
             <Button variant="outline" onClick={() => setOpen(true)}>
               <ShoppingCartIcon /> Корзина <Badge variant={count ? 'default' : 'secondary'}>{count}</Badge>
             </Button>
@@ -210,6 +215,13 @@ function App() {
           </Accordion>
         </div>
       </footer>
+
+      <Sheet open={asking} onOpenChange={setAsking}>
+        <SheetContent closeLabel="Закрыть консультанта">
+          <SheetTitle className="text-xl font-semibold">Консультант</SheetTitle>
+          <Consultant onAdd={(items) => items.forEach((item) => change(item.id, item.quantity))} />
+        </SheetContent>
+      </Sheet>
 
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent>
