@@ -14,7 +14,7 @@
 
 ## Технологии
 
-React, TypeScript, Vite, Cloudflare Workers. Каждый push в `main` автоматически публикует сайт.
+React, TypeScript, Material UI, Vite, Cloudflare Workers. Каждый push в `main` автоматически публикует сайт.
 
 ## Запуск
 
