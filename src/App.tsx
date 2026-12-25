@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet.tsx'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx'
 import { useEffect, useState } from 'react'
-import { Consultant } from './Consultant.tsx'
+import { Consultant, useConversation } from './Consultant.tsx'
 import { StoneMark } from './Logo.tsx'
 import { Offers } from './Offers.tsx'
 import { OrderForm, ORDER_PHONE, WHATSAPP_URL } from './OrderForm.tsx'
@@ -60,6 +60,8 @@ function App() {
   const [open, setOpen] = useState(false)
   const [sent, setSent] = useState(false)
   const [asking, setAsking] = useState(false)
+  // разговор живёт здесь, чтобы не пропадать при закрытии окна
+  const conversation = useConversation()
 
   useEffect(() => {
     try {
@@ -223,7 +225,7 @@ function App() {
       <Sheet open={asking} onOpenChange={setAsking}>
         <SheetContent closeLabel="Закрыть консультанта">
           <SheetTitle className="text-xl font-semibold">Консультант</SheetTitle>
-          <Consultant onAdd={addMany} />
+          <Consultant conversation={conversation} onAdd={addMany} />
         </SheetContent>
       </Sheet>
 

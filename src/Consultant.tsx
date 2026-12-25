@@ -1,51 +1,167 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Alert } from '@/components/ui/alert.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Card, CardContent } from '@/components/ui/card.tsx'
 import { Label } from '@/components/ui/label.tsx'
 import { Textarea } from '@/components/ui/textarea.tsx'
 import type { Draft, FunctionCall } from './consultant-types.ts'
-import { DraftCard } from './DraftCard.tsx'
+import { DraftCard, type DraftState } from './DraftCard.tsx'
 
 type Reply = { answer: string; calls: FunctionCall[]; draft?: Draft }
 
+type Turn = Reply & { id: number; question: string; added: boolean; draftState: DraftState }
+
 type Item = { id: string; quantity: number }
 
-export function Consultant({ onAdd }: { onAdd: (items: Item[]) => void }) {
-  const [question, setQuestion] = useState('')
-  const [reply, setReply] = useState<Reply | null>(null)
-  const [sending, setSending] = useState(false)
+// сервер всё равно оставит только последние 10 сообщений
+const HISTORY_TURNS = 5
+
+// в истории остаются названия и количество из черновика, цены модель каждый раз берёт из функций
+const history = (turns: Turn[]) =>
+  turns.slice(-HISTORY_TURNS).flatMap((turn) => [
+    { role: 'user', content: turn.question },
+    { role: 'assistant', content: turn.draft ? `${turn.answer}\n[Черновик: ${turn.draft.items.map((item) => `${item.title} × ${item.quantity}`).join(', ')}]` : turn.answer },
+  ])
+
+export function useConversation() {
+  const [turns, setTurns] = useState<Turn[]>([])
+  // вопрос, на который ещё нет ответа
+  const [pending, setPending] = useState('')
   const [failed, setFailed] = useState('')
-  const [added, setAdded] = useState(false)
+  const lastId = useRef(0)
+  // растёт по «Новый разговор»: опоздавший ответ из старого разговора отбрасываем
+  const conversation = useRef(0)
 
-  // последний удачный расчёт можно одним нажатием положить в корзину
-  const order = reply?.calls.findLast((call) => call.name === 'calculate_total' && call.total !== undefined)
-
-  async function submit(event?: FormEvent) {
-    event?.preventDefault()
-    if (sending || !question.trim()) return
-    setSending(true)
+  async function ask(question: string) {
+    const current = conversation.current
+    setPending(question)
     setFailed('')
-    setAdded(false)
-    setReply(null)
+    let reply: Reply | undefined
+    let error = 'Консультант сейчас не отвечает. Попробуйте ещё раз чуть позже.'
     try {
       const res = await fetch('/api/consultant', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ question }),
+        body: JSON.stringify({ question, history: history(turns) }),
       })
-      if (res.status === 429) return setFailed('Слишком много вопросов подряд. Подождите минуту.')
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      setReply(await res.json())
+      if (res.status === 429) error = 'Слишком много вопросов подряд. Подождите минуту.'
+      else if (res.ok) reply = await res.json()
     } catch {
-      setFailed('Консультант сейчас не отвечает. Попробуйте ещё раз чуть позже.')
-    } finally {
-      setSending(false)
+      // ниже покажем ошибку
     }
+    if (current !== conversation.current) return true
+    setPending('')
+    if (!reply) {
+      setFailed(error)
+      return false
+    }
+    const turn: Turn = { ...reply, id: ++lastId.current, question, added: false, draftState: { step: 'draft' } }
+    setTurns((list) => [...list, turn])
+    return true
+  }
+
+  const update = (id: number, change: Partial<Turn>) => setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, ...change } : turn)))
+
+  function reset() {
+    conversation.current++
+    setTurns([])
+    setPending('')
+    setFailed('')
+  }
+
+  return { turns, pending, failed, ask, update, reset }
+}
+
+export function Consultant({ conversation, onAdd }: { conversation: ReturnType<typeof useConversation>; onAdd: (items: Item[]) => void }) {
+  const { turns, pending, failed, ask, update, reset } = conversation
+  const [question, setQuestion] = useState('')
+  const end = useRef<HTMLDivElement>(null)
+  const lastDraft = turns.findLast((turn) => turn.draft)?.id
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'nearest' })
+  }, [turns.length, pending, failed])
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    const text = question.trim()
+    if (pending || !text) return
+    setQuestion('')
+    // не отправилось: возвращаем текст в поле
+    if (!(await ask(text))) setQuestion(text)
   }
 
   return (
     <div className="flex flex-col gap-4">
+      {(turns.length > 0 || pending) && (
+        <Button
+          variant="outline"
+          className="self-start"
+          onClick={() => {
+            reset()
+            setQuestion('')
+          }}
+        >
+          Новый разговор
+        </Button>
+      )}
+
+      <div aria-live="polite" className="flex flex-col gap-4">
+        {turns.map((turn) => {
+          // посчитанный заказ можно одним нажатием положить в корзину
+          const order = turn.calls.findLast((call) => call.name === 'calculate_total' && call.total !== undefined)
+          return (
+            <div key={turn.id} className="flex flex-col gap-3">
+              <p className="self-end rounded-lg bg-muted px-3 py-2 text-sm break-words whitespace-pre-wrap">{turn.question}</p>
+              <Card>
+                <CardContent className="text-sm break-words whitespace-pre-wrap">{turn.answer}</CardContent>
+              </Card>
+              {turn.draft && <DraftCard draft={turn.draft} state={turn.draftState} replaced={turn.id !== lastDraft} onState={(draftState) => update(turn.id, { draftState })} />}
+              {order && !turn.draft && (
+                <Button
+                  variant="outline"
+                  disabled={turn.added}
+                  onClick={() => {
+                    onAdd((order.args.items as Item[]).map((item) => ({ id: item.id, quantity: Number(item.quantity) })))
+                    update(turn.id, { added: true })
+                  }}
+                >
+                  {turn.added ? 'Добавлено в корзину' : 'Добавить расчёт в корзину'}
+                </Button>
+              )}
+        {/* свёрнут: покупателю он не нужен, открывается для проверки работы консультанта */}
+        <details className="border-t pt-4 text-xs text-muted-foreground">
+          <summary className="cursor-pointer select-none">Журнал вызовов (для проверки)</summary>
+          {turn.calls.length === 0 ? (
+            <p className="mt-2">без функции</p>
+          ) : (
+            <ul className="mt-2 flex flex-col gap-2">
+              {turn.calls.map((call, i) => (
+                <li key={i} className="break-words">
+                  <code>{call.name}({JSON.stringify(call.args)})</code> —{' '}
+                  {call.name === 'prepare_order'
+                    ? call.total === undefined
+                      ? 'черновик не создан'
+                      : `черновик, позиций: ${call.count}, сумма: ${call.total.toLocaleString('ru-RU')} ₸`
+                    : call.name !== 'calculate_total'
+                    ? `найдено товаров: ${call.count}`
+                    : call.total === undefined
+                      ? 'сумма не посчитана'
+                      : `позиций: ${call.count}, сумма: ${call.total.toLocaleString('ru-RU')} ₸`}
+                  {call.error && <p className="text-destructive">{call.error}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </details>
+            </div>
+          )
+        })}
+        {pending && <p className="self-end rounded-lg bg-muted px-3 py-2 text-sm break-words whitespace-pre-wrap">{pending}</p>}
+        {failed && <Alert>{failed}</Alert>}
+        <div ref={end} />
+      </div>
+
       <form className="flex flex-col gap-2" onSubmit={submit}>
         <Label htmlFor="question">Ваш вопрос</Label>
         <Textarea
@@ -60,57 +176,8 @@ export function Consultant({ onAdd }: { onAdd: (items: Item[]) => void }) {
           placeholder="Например: что подарить до 5 000 ₸?"
         />
         <span className="text-right text-xs text-muted-foreground">{question.length} / 500</span>
-        <Button type="submit" size="lg" disabled={sending || !question.trim()}>{sending ? 'Думаю…' : 'Спросить'}</Button>
+        <Button type="submit" size="lg" disabled={!!pending || !question.trim()}>{pending ? 'Думаю…' : 'Спросить'}</Button>
       </form>
-
-      <div aria-live="polite" className="flex flex-col gap-4">
-        {failed && <Alert>{failed}</Alert>}
-        {reply && (
-          <>
-            <Card>
-              <CardContent className="text-sm break-words whitespace-pre-wrap">{reply.answer}</CardContent>
-            </Card>
-            {reply.draft && <DraftCard draft={reply.draft} />}
-            {order && !reply.draft && (
-              <Button
-                variant="outline"
-                disabled={added}
-                onClick={() => {
-                  onAdd((order.args.items as Item[]).map((item) => ({ id: item.id, quantity: Number(item.quantity) })))
-                  setAdded(true)
-                }}
-              >
-                {added ? 'Добавлено в корзину' : 'Добавить расчёт в корзину'}
-              </Button>
-            )}
-            {/* свёрнут: покупателю он не нужен, открывается для проверки работы консультанта */}
-            <details className="border-t pt-4 text-xs text-muted-foreground">
-              <summary className="cursor-pointer select-none">Журнал вызовов (для проверки)</summary>
-              {reply.calls.length === 0 ? (
-                <p className="mt-2">без функции</p>
-              ) : (
-                <ul className="mt-2 flex flex-col gap-2">
-                  {reply.calls.map((call, i) => (
-                    <li key={i} className="break-words">
-                      <code>{call.name}({JSON.stringify(call.args)})</code> —{' '}
-                      {call.name === 'prepare_order'
-                        ? call.total === undefined
-                          ? 'черновик не создан'
-                          : `черновик, позиций: ${call.count}, сумма: ${call.total.toLocaleString('ru-RU')} ₸`
-                        : call.name !== 'calculate_total'
-                        ? `найдено товаров: ${call.count}`
-                        : call.total === undefined
-                          ? 'сумма не посчитана'
-                          : `позиций: ${call.count}, сумма: ${call.total.toLocaleString('ru-RU')} ₸`}
-                      {call.error && <p className="text-destructive">{call.error}</p>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </details>
-          </>
-        )}
-      </div>
     </div>
   )
 }

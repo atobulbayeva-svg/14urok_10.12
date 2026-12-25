@@ -5,6 +5,9 @@ import { findPrices, linePrices, unitPrices, unknownPrices } from './prices.ts'
 // Другие модели не подставлять: часть моделей Workers AI платные
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'
 const MAX_QUESTION = 500
+// столько прошлых сообщений разговора видит модель
+const MAX_HISTORY = 10
+const MAX_HISTORY_MESSAGE = 1500
 // после стольких запросов с функцией модель обязана ответить текстом
 const MAX_TOOL_ROUNDS = 3
 const MAX_DRAFT_QUANTITY = 20
@@ -94,8 +97,10 @@ const systemPrompt = [
   'На любой вопрос о товаре, цене, наличии или подарке сначала вызови find_products, даже если кажется, что такого в магазине нет. Без вызова функции нельзя говорить, что товар есть или что его нет.',
   'Суммы за несколько штук или несколько товаров бери только из calculate_total или prepare_order, сам не складывай и не умножай.',
   `Минимальная сумма заказа ${MIN_ORDER} ₸, её проверяет код в prepare_order. Исключений не делай, даже если покупатель просит.`,
-  'Если покупатель хочет купить, взять, заказать или оформить товар и назвал количество, сразу вызови find_products, а затем prepare_order, не спрашивая, оформить ли заказ. Ты не помнишь прошлые сообщения, поэтому, если чего-то не хватает, попроси написать запрос целиком, например «Хочу купить 5 кепок».',
+  'Если покупатель хочет купить, взять, заказать или оформить товар и назвал количество, сразу вызови find_products, а затем prepare_order, не спрашивая, оформить ли заказ. Если чего-то не хватает, переспроси.',
   'Если prepare_order вернула черновик, начни ответ словами «Черновик готов», даже когда часть просьбы (свою цену или скидку) выполнить нельзя: объясни это после. Слова «черновика нет» говори только если prepare_order вернула ошибку или не вызывалась. Предел 20 штук действует только на черновик: на вопрос о цене называй сумму из calculate_total при любом количестве.',
+  `Ты видишь последние ${MAX_HISTORY} сообщений разговора: по ним понимай «этот», «второй», «ещё два», «лучше три». «Второй» — второй товар из твоего последнего списка. «Ещё два» — прибавить к количеству из последнего черновика, «лучше три» — заменить количество на три: в обоих случаях заново вызови prepare_order.`,
+  'Цены и наличие из прошлых сообщений не бери: каждый раз снова вызывай find_products, а для черновика prepare_order. Пометки «[Черновик: …]» в прошлых сообщениях добавляет сайт, сам их не пиши.',
   'Функция prepare_order только готовит черновик заказа. Никогда не говори, что заказ оформлен, принят или отправлен: оформить его может только сам покупатель кнопкой «Подтвердить» под твоим ответом. Если prepare_order вернула ошибку, скажи, что черновика нет, и объясни почему.',
   'Если покупателя интересует футболка, свитшот или худи, после ответа одним коротким предложением ненавязчиво предложи к ним кепку или сумку-шоппер. Название и цену бери только из результата find_products (кепка в категории «Одежда», шоппер в категории «Аксессуары»): если их там ещё нет, сначала вызови функцию. Скидок не обещай, в других случаях ничего не навязывай.',
   'Если функция ничего не нашла, так и скажи и не предлагай товары, которых не было в результате.',
@@ -286,12 +291,29 @@ async function verifyPrices(ai: Ai, messages: Message[], answer: string, allowed
   return checked.length > 0 ? checked.join('\n') : 'Не получилось проверить цены. Посмотрите их, пожалуйста, в каталоге на сайте.'
 }
 
-export async function consult(ai: Ai, question: string) {
+export type HistoryMessage = { role: 'user' | 'assistant'; content: string }
+
+// История приходит из браузера: берём только реплики покупателя и консультанта, не больше последних десяти
+export function readHistory(raw: unknown): HistoryMessage[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .flatMap((item): HistoryMessage[] => {
+      const { role, content } = isRecord(item) ? item : {}
+      if ((role !== 'user' && role !== 'assistant') || typeof content !== 'string' || !content.trim()) return []
+      return [{ role, content: content.slice(0, MAX_HISTORY_MESSAGE) }]
+    })
+    .slice(-MAX_HISTORY)
+}
+
+export async function consult(ai: Ai, question: string, history: HistoryMessage[] = []) {
   const messages: Message[] = [
     { role: 'system', content: systemPrompt },
+    ...history,
     { role: 'user', content: question },
   ]
   const calls: FunctionCall[] = []
+  // всё, что писал покупатель: его бюджет мог прозвучать раньше
+  const asked = [...history.filter((m) => m.role === 'user').map((m) => m.content), question].join('\n')
   // становится true, если модель назвала цену, не заглянув в каталог
   let mustCall = false
   // черновик из последнего вызова prepare_order
@@ -313,7 +335,13 @@ export async function consult(ai: Ai, question: string) {
         mustCall = true
         continue
       }
-      const verified = await verifyPrices(ai, messages, answer, allowed, question, checked)
+      // по истории модель может написать про черновик, не создав его: кнопки под таким ответом не будет
+      if (!draft && /черновик (готов|обновл|измен)/i.test(answer)) {
+        if (mustCall) return { answer: 'Черновика нет. Напишите, пожалуйста, ещё раз, какой товар и сколько штук нужно.', calls }
+        mustCall = true
+        continue
+      }
+      const verified = await verifyPrices(ai, messages, answer, allowed, asked, checked)
       return { answer: formatPrices(verified), calls, ...(draft && { draft }) }
     }
     mustCall = false
@@ -341,11 +369,13 @@ export async function consultant(request: Request, ai: Ai, limit?: RateLimit) {
   if (limit && !(await limit.limit({ key })).success) return json({ error: 'too many requests' }, 429)
 
   const raw = await request.text()
-  if (raw.length > 5_000) return json({ error: 'too large' }, 413)
+  if (raw.length > 40_000) return json({ error: 'too large' }, 413)
   let question = ''
+  let history: HistoryMessage[] = []
   try {
     const data: unknown = JSON.parse(raw)
     if (isRecord(data) && typeof data.question === 'string') question = data.question.trim()
+    if (isRecord(data)) history = readHistory(data.history)
   } catch {
     return json({ error: 'bad request' }, 400)
   }
@@ -353,7 +383,7 @@ export async function consultant(request: Request, ai: Ai, limit?: RateLimit) {
   if (question.length > MAX_QUESTION) return json({ error: 'too long' }, 413)
 
   try {
-    return json(await consult(ai, question))
+    return json(await consult(ai, question, history))
   } catch (error) {
     console.error('Consultant', error)
     return json({ error: 'ai' }, 502)

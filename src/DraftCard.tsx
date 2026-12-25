@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Alert } from '@/components/ui/alert.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Card, CardContent } from '@/components/ui/card.tsx'
@@ -6,10 +5,10 @@ import type { Draft } from './consultant-types.ts'
 
 const money = (value: number) => `${value.toLocaleString('ru-RU')} ₸`
 
-type State = { step: 'draft' | 'sending' | 'cancelled' | 'failed' } | { step: 'accepted'; number: string; total: number }
+export type DraftState = { step: 'draft' | 'sending' | 'cancelled' | 'failed' } | { step: 'accepted'; number: string; total: number }
 
-export function DraftCard({ draft }: { draft: Draft }) {
-  const [state, setState] = useState<State>({ step: 'draft' })
+// Состояние хранится снаружи: после закрытия окна подтверждённый заказ не должен снова стать черновиком
+export function DraftCard({ draft, state, replaced, onState: setState }: { draft: Draft; state: DraftState; replaced: boolean; onState: (state: DraftState) => void }) {
 
   async function confirm() {
     setState({ step: 'sending' })
@@ -31,6 +30,15 @@ export function DraftCard({ draft }: { draft: Draft }) {
     return (
       <Card>
         <CardContent className="text-sm text-muted-foreground">Черновик отменён, заказ не оформлен.</CardContent>
+      </Card>
+    )
+  }
+
+  // после «лучше три» старый черновик подтвердить уже нельзя
+  if (replaced && (state.step === 'draft' || state.step === 'failed')) {
+    return (
+      <Card>
+        <CardContent className="text-sm text-muted-foreground">Черновик заменён новым.</CardContent>
       </Card>
     )
   }
