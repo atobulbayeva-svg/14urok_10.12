@@ -14,7 +14,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.2.3",
+    "@cloudflare/vite-plugin": "~1.72.4",
     "@cloudflare/workers-types": "^5.20261217.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
