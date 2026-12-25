@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { StoneMark } from './Logo.tsx'
 import { OrderForm, ORDER_EMAIL } from './OrderForm.tsx'
 import { ProductPhoto } from './ProductPhoto.tsx'
+import { ThemeToggle } from './ThemeToggle.tsx'
 import { products, unsplash, type Category, type Product } from './products.ts'
 
 type Cart = Record<string, number>
@@ -87,9 +88,12 @@ function App() {
             <a href="#branding">Брендирование</a>
             <a href="#about">О бренде</a>
           </nav>
+          <div className="header-actions">
+          <ThemeToggle />
           <button className="btn dark" onClick={() => setOpen(true)}>
             Корзина <span className="badge">{count}</span>
           </button>
+          </div>
         </div>
       </header>
 
