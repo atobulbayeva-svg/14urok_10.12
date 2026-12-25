@@ -9,9 +9,9 @@ import { Textarea } from '@/components/ui/textarea.tsx'
 export const ORDER_PHONE = '+7 777 922 12 21'
 export const WHATSAPP_URL = 'https://wa.me/77779221221'
 
-type Props = { items: Record<string, number>; lines: string[]; total: string; onSent: () => void }
+type Props = { items: Record<string, number>; lines: string[]; total: string; missing: string; onSent: () => void }
 
-export function OrderForm({ items, lines, total, onSent }: Props) {
+export function OrderForm({ items, lines, total, missing, onSent }: Props) {
   const [name, setName] = useState('')
   const [company, setCompany] = useState('')
   const [phone, setPhone] = useState('')
@@ -39,7 +39,7 @@ export function OrderForm({ items, lines, total, onSent }: Props) {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (sending) return
+    if (sending || missing) return
     setSending(true)
     setFailed(false)
     try {
@@ -78,7 +78,8 @@ export function OrderForm({ items, lines, total, onSent }: Props) {
       <div className="grid gap-2"><Label htmlFor="comment">Комментарий</Label><Textarea id="comment" maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Тираж, сроки, пожелания по логотипу" /></div>
       {/* скрытое поле-ловушка для ботов */}
       <input className="absolute -left-[9999px] size-px opacity-0" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={(e) => setWebsite(e.target.value)} />
-      <Button type="submit" size="lg" className="w-full" disabled={sending}>{sending ? 'Отправляем…' : 'Отправить заказ'}</Button>
+      <Button type="submit" size="lg" className="w-full" disabled={sending || !!missing}>{sending ? 'Отправляем…' : 'Отправить заказ'}</Button>
+      {missing && <p role="status" className="text-center text-sm text-destructive">{missing}</p>}
       {failed && (
         <Alert>
           Не получилось отправить. Напишите нам:

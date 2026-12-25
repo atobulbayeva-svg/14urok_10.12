@@ -28,6 +28,9 @@ export const WHOLESALE_PERCENT = 10
 export const lineSum = (price: number, quantity: number) =>
   quantity >= WHOLESALE_FROM ? Math.round((price * quantity * (100 - WHOLESALE_PERCENT)) / 100) : price * quantity
 
+// Меньшие заказы не берём: настройка нанесения логотипа не окупается. Сумма считается после скидки
+export const MIN_ORDER = 10_000
+
 // Примерный ассортимент: названия и цены нужно заменить на настоящие
 export const products: Product[] = [
   { id: 'togyz', title: 'Тогыз кумалак', description: 'Подарочный игровой набор с вашим знаком', category: 'Национальные сувениры', price: 21000, photo: 'https://upload.wikimedia.org/wikipedia/commons/1/17/Togyzkumalak.jpg',

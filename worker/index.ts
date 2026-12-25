@@ -1,4 +1,4 @@
-import { lineSum, products } from '../src/products.ts'
+import { lineSum, MIN_ORDER, products } from '../src/products.ts'
 import { buildDraft, consultant } from './consultant.ts'
 
 // Секреты задаются в Cloudflare: Settings → Variables and Secrets
@@ -53,6 +53,7 @@ async function order(request: Request, env: Env) {
     lines.push(`• ${product.title} × ${qty} = ${money(sum)}${sum < qty * product.price ? ' (опт)' : ''}`)
   }
   if (!name || !phone || !address || lines.length === 0) return json({ error: 'bad request' }, 400)
+  if (total < MIN_ORDER) return json({ error: 'min order' }, 400)
 
   const message = [
     '🛍 Новый заказ Tamga',

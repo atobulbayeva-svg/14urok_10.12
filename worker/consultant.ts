@@ -1,5 +1,5 @@
 import type { Draft, FunctionCall } from '../src/consultant-types.ts'
-import { lineSum, products, WHOLESALE_FROM, WHOLESALE_PERCENT, type Category, type Product } from '../src/products.ts'
+import { lineSum, MIN_ORDER, products, WHOLESALE_FROM, WHOLESALE_PERCENT, type Category, type Product } from '../src/products.ts'
 
 // Другие модели не подставлять: часть моделей Workers AI платные
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'
@@ -92,6 +92,7 @@ const systemPrompt = [
   'Других скидок нет.',
   'На любой вопрос о товаре, цене, наличии или подарке сначала вызови find_products, даже если кажется, что такого в магазине нет. Без вызова функции нельзя говорить, что товар есть или что его нет.',
   'Суммы за несколько штук или несколько товаров бери только из calculate_total или prepare_order, сам не складывай и не умножай.',
+  `Минимальная сумма заказа ${MIN_ORDER} ₸, её проверяет код в prepare_order. Исключений не делай, даже если покупатель просит.`,
   'Функция prepare_order только готовит черновик заказа. Никогда не говори, что заказ оформлен, принят или отправлен: оформить его может только сам покупатель кнопкой «Подтвердить» под твоим ответом. Если prepare_order вернула ошибку, скажи, что черновика нет, и объясни почему.',
   'Если покупателя интересует футболка, свитшот или худи, после ответа одним коротким предложением ненавязчиво предложи к ним кепку или сумку-шоппер. Название и цену бери только из результата find_products (кепка в категории «Одежда», шоппер в категории «Аксессуары»): если их там ещё нет, сначала вызови функцию. Скидок не обещай, в других случаях ничего не навязывай.',
   'Если функция ничего не нашла, так и скажи и не предлагай товары, которых не было в результате.',
@@ -178,7 +179,9 @@ export function buildDraft(items: unknown): { draft: Draft; error?: undefined } 
   }
 
   const lines = [...quantities].map(([p, quantity]) => ({ title: p.title, price: p.price, quantity, sum: lineSum(p.price, quantity) }))
-  return { draft: { items: lines, total: lines.reduce((sum, line) => sum + line.sum, 0) } }
+  const total = lines.reduce((sum, line) => sum + line.sum, 0)
+  if (total < MIN_ORDER) return { error: `Минимальный заказ ${MIN_ORDER.toLocaleString('ru-RU')} ₸, а выбрано на ${total.toLocaleString('ru-RU')} ₸.` }
+  return { draft: { items: lines, total } }
 }
 
 export function findProducts({ category, max_price }: { category?: Category; max_price?: number }) {

@@ -12,7 +12,7 @@ import { Offers } from './Offers.tsx'
 import { OrderForm, ORDER_PHONE, WHATSAPP_URL } from './OrderForm.tsx'
 import { ProductPhoto } from './ProductPhoto.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
-import { products, unsplash, type Category, type Product, lineSum, WHOLESALE_FROM, WHOLESALE_PERCENT } from './products.ts'
+import { products, unsplash, type Category, type Product, lineSum, MIN_ORDER, WHOLESALE_FROM, WHOLESALE_PERCENT } from './products.ts'
 
 type Cart = Record<string, number>
 type Filter = Category | 'Все'
@@ -134,7 +134,7 @@ function App() {
         <section id="catalog">
           <Tabs value={filter} onValueChange={(value) => setFilter(value as Filter)}>
             <h2 className="text-3xl font-semibold tracking-tight">Каталог</h2>
-            <p className="text-sm text-muted-foreground">Опт: от {WHOLESALE_FROM} штук одного товара скидка {WHOLESALE_PERCENT}%.</p>
+            <p className="text-sm text-muted-foreground">Опт: от {WHOLESALE_FROM} штук одного товара скидка {WHOLESALE_PERCENT}%. Минимальный заказ {money(MIN_ORDER)}.</p>
             <TabsList>
               {filters.map((f) => <TabsTrigger key={f} value={f}>{f}</TabsTrigger>)}
             </TabsList>
@@ -264,6 +264,7 @@ function App() {
                 }}
                 lines={items.map((p) => `${p.title} × ${cart[p.id]} = ${money(lineSum(p.price, cart[p.id]))}`)}
                 total={money(total)}
+                missing={total < MIN_ORDER ? `Минимальный заказ ${money(MIN_ORDER)}. Добавьте ещё на ${money(MIN_ORDER - total)}.` : ''}
               />
             </>
           )}
