@@ -1,4 +1,4 @@
-export type Category = 'Национальные сувениры' | 'Одежда' | 'Посуда' | 'Канцелярия' | 'Аксессуары'
+export type Category = 'Национальные сувениры' | 'Одежда' | 'Посуда' | 'Канцелярия' | 'Аксессуары' | 'Гаджеты'
 
 export type Credit = { author: string; license: string; licenseUrl: string; source: string }
 
@@ -38,11 +38,18 @@ export const products: Product[] = [
   { id: 'sweatshirt', title: 'Свитшот', description: 'Мягкий футер, печать или вышивка', category: 'Одежда', price: 9900, photo: unsplash('1598273542724-f8d6723b0ed9') },
   { id: 'hoodie', title: 'Худи с вышивкой', description: 'Плотный футер, вышивка логотипа', category: 'Одежда', price: 12900, photo: unsplash('1685354218056-cb10c98b8c88') },
   { id: 'cap', title: 'Кепка', description: 'Регулируемый размер, вышивка спереди', category: 'Одежда', price: 3200, photo: unsplash('1521369909029-2afed882baee') },
+  { id: 'snapback', title: 'Кепка-снепбэк', description: 'Прямой козырёк, объёмная вышивка', category: 'Одежда', price: 3900, photo: unsplash('1737666636073-f15d9762cf83') },
+  { id: 'trucker', title: 'Кепка-тракер', description: 'Сетка сзади, печать или нашивка спереди', category: 'Одежда', price: 3400, photo: unsplash('1678721938524-1a3ee398de2a') },
   { id: 'mug', title: 'Керамическая кружка', description: '330 мл, стойкая печать', category: 'Посуда', price: 2500, photo: unsplash('1650959858546-d09833d5317b') },
   { id: 'bottle', title: 'Термобутылка', description: '500 мл, гравировка логотипа', category: 'Посуда', price: 6800, photo: unsplash('1797679564615-f55d07890bd2') },
   { id: 'notebook', title: 'Блокнот', description: 'Плотная бумага, тиснение на обложке', category: 'Канцелярия', price: 2900, photo: unsplash('1760720962384-e470ee773c1f') },
   { id: 'pen', title: 'Металлическая ручка', description: 'Лазерная гравировка', category: 'Канцелярия', price: 900, photo: unsplash('1546493918-8bcb44f37c8e') },
-  { id: 'headphones', title: 'Беспроводные наушники', description: 'Печать логотипа на чашах', category: 'Аксессуары', price: 19900, photo: unsplash('1618366712010-f4ae9c647dcb') },
-  { id: 'powerbank', title: 'Пауэрбанк', description: '10 000 мА·ч, УФ-печать', category: 'Аксессуары', price: 9500, photo: unsplash('1760708825913-65a50b3dc39b') },
+  { id: 'headphones', title: 'Беспроводные наушники', description: 'Печать логотипа на чашах', category: 'Гаджеты', price: 19900, photo: unsplash('1618366712010-f4ae9c647dcb') },
+  { id: 'powerbank', title: 'Пауэрбанк', description: '10 000 мА·ч, УФ-печать', category: 'Гаджеты', price: 9500, photo: unsplash('1760708825913-65a50b3dc39b') },
+  { id: 'bodybag', title: 'Боди-бэг', description: 'Носится через плечо, нашивка с логотипом', category: 'Аксессуары', price: 7900, photo: unsplash('1602064493605-8c715aa4deeb') },
+  { id: 'sling', title: 'Сумка через плечо', description: 'Компактная, с карманами на молнии', category: 'Аксессуары', price: 6500, photo: unsplash('1794843620165-04dd6c3be5bf') },
+  { id: 'speaker', title: 'Портативная колонка', description: 'Беспроводная, гравировка на корпусе', category: 'Гаджеты', price: 8900, photo: unsplash('1582978571763-2d039e56f0c3') },
+  { id: 'charger', title: 'Беспроводная зарядка', description: 'Настольная, УФ-печать логотипа', category: 'Гаджеты', price: 6900, photo: unsplash('1591290619618-904f6dd935e3') },
+  { id: 'band', title: 'Фитнес-браслет', description: 'Шаги, пульс и уведомления', category: 'Гаджеты', price: 12900, photo: unsplash('1575311373937-040b8e1fd5b6') },
   { id: 'bag', title: 'Сумка-шоппер', description: 'Плотный хлопок, шелкография', category: 'Аксессуары', price: 3500, photo: unsplash('1574365569389-a10d488ca3fb') },
 ]

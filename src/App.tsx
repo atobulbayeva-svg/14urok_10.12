@@ -1,4 +1,4 @@
-import { MessageCircleIcon, MinusIcon, PlusIcon, ShoppingCartIcon } from 'lucide-react'
+import { MessageCircleIcon, MinusIcon, PlusIcon, ShoppingCartIcon, XIcon } from 'lucide-react'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
@@ -17,7 +17,7 @@ import { products, unsplash, type Category, type Product } from './products.ts'
 type Cart = Record<string, number>
 type Filter = Category | 'Все'
 
-const filters: Filter[] = ['Все', 'Национальные сувениры', 'Одежда', 'Посуда', 'Канцелярия', 'Аксессуары']
+const filters: Filter[] = ['Все', 'Национальные сувениры', 'Одежда', 'Посуда', 'Канцелярия', 'Аксессуары', 'Гаджеты']
 const money = (value: number) => `${value.toLocaleString('ru-RU')} ₸`
 const heroPhotos = ['1649931297407-b284db917e47', '1581655353564-df123a1eb820', '1601142189538-ff180a78aef6', '1650959858546-d09833d5317b']
 
@@ -246,6 +246,7 @@ function App() {
                       <p className="font-semibold">{money(p.price * cart[p.id])}</p>
                     </div>
                     <Stepper product={p} qty={cart[p.id]} onChange={(d) => change(p.id, d)} />
+                    <Button variant="ghost" size="icon" className="-mr-2 size-8 text-muted-foreground" aria-label={`Удалить из корзины: ${p.title}`} onClick={() => change(p.id, -cart[p.id])}><XIcon /></Button>
                   </div>
                 ))}
               </div>
