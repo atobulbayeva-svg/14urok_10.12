@@ -1,4 +1,4 @@
-import { products } from '../src/products.ts'
+import { lineSum, products } from '../src/products.ts'
 import { buildDraft, consultant } from './consultant.ts'
 
 // Секреты задаются в Cloudflare: Settings → Variables and Secrets
@@ -48,8 +48,9 @@ async function order(request: Request, env: Env) {
   for (const product of products) {
     const qty = cart[product.id]
     if (typeof qty !== 'number' || !Number.isInteger(qty) || qty < 1 || qty > 10_000) continue
-    total += qty * product.price
-    lines.push(`• ${product.title} × ${qty} = ${money(qty * product.price)}`)
+    const sum = lineSum(product.price, qty)
+    total += sum
+    lines.push(`• ${product.title} × ${qty} = ${money(sum)}${sum < qty * product.price ? ' (опт)' : ''}`)
   }
   if (!name || !phone || !address || lines.length === 0) return json({ error: 'bad request' }, 400)
 

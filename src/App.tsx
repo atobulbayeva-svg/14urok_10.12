@@ -12,7 +12,7 @@ import { Offers } from './Offers.tsx'
 import { OrderForm, ORDER_PHONE, WHATSAPP_URL } from './OrderForm.tsx'
 import { ProductPhoto } from './ProductPhoto.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
-import { products, unsplash, type Category, type Product } from './products.ts'
+import { products, unsplash, type Category, type Product, lineSum, WHOLESALE_FROM, WHOLESALE_PERCENT } from './products.ts'
 
 type Cart = Record<string, number>
 type Filter = Category | 'Все'
@@ -74,7 +74,7 @@ function App() {
   const visible = products.filter((p) => filter === 'Все' || p.category === filter)
   const items = products.filter((p) => cart[p.id])
   const count = items.reduce((sum, p) => sum + cart[p.id], 0)
-  const total = items.reduce((sum, p) => sum + cart[p.id] * p.price, 0)
+  const total = items.reduce((sum, p) => sum + lineSum(p.price, cart[p.id]), 0)
 
   function change(id: string, delta: number) {
     setSent(false)
@@ -134,6 +134,7 @@ function App() {
         <section id="catalog">
           <Tabs value={filter} onValueChange={(value) => setFilter(value as Filter)}>
             <h2 className="text-3xl font-semibold tracking-tight">Каталог</h2>
+            <p className="text-sm text-muted-foreground">Опт: от {WHOLESALE_FROM} штук одного товара скидка {WHOLESALE_PERCENT}%.</p>
             <TabsList>
               {filters.map((f) => <TabsTrigger key={f} value={f}>{f}</TabsTrigger>)}
             </TabsList>
@@ -243,7 +244,8 @@ function App() {
                     <div className="size-16 shrink-0 overflow-hidden rounded-md border bg-neutral-100"><ProductPhoto product={p} /></div>
                     <div className="min-w-0 flex-1 text-sm">
                       <p>{p.title}</p>
-                      <p className="font-semibold">{money(p.price * cart[p.id])}</p>
+                      <p className="font-semibold">{money(lineSum(p.price, cart[p.id]))}</p>
+                      {cart[p.id] >= WHOLESALE_FROM && <p className="text-xs text-muted-foreground">опт −{WHOLESALE_PERCENT}%</p>}
                     </div>
                     <Stepper product={p} qty={cart[p.id]} onChange={(d) => change(p.id, d)} />
                     <Button variant="ghost" size="icon" className="-mr-2 size-8 text-muted-foreground" aria-label={`Удалить из корзины: ${p.title}`} onClick={() => change(p.id, -cart[p.id])}><XIcon /></Button>
@@ -260,7 +262,7 @@ function App() {
                   setCart({})
                   setSent(true)
                 }}
-                lines={items.map((p) => `${p.title} × ${cart[p.id]} = ${money(p.price * cart[p.id])}`)}
+                lines={items.map((p) => `${p.title} × ${cart[p.id]} = ${money(lineSum(p.price, cart[p.id]))}`)}
                 total={money(total)}
               />
             </>

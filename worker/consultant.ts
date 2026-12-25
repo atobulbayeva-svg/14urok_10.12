@@ -1,5 +1,5 @@
 import type { Draft, FunctionCall } from '../src/consultant-types.ts'
-import { products, type Category, type Product } from '../src/products.ts'
+import { lineSum, products, WHOLESALE_FROM, WHOLESALE_PERCENT, type Category, type Product } from '../src/products.ts'
 
 // Другие модели не подставлять: часть моделей Workers AI платные
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'
@@ -88,6 +88,8 @@ const tools = [
 const systemPrompt = [
   'Ты консультант интернет-магазина брендированных сувениров Tamga.',
   'О товарах, ценах и наличии ты знаешь только то, что вернула функция find_products. Ничего не придумывай и не добавляй от себя: ни товаров, ни цен, ни скидок, ни сроков.',
+  `Скидка в магазине только одна, оптовая: от ${WHOLESALE_FROM} штук одного товара минус ${WHOLESALE_PERCENT}% на эту позицию. Разные товары не складываются. Код уже учитывает её в calculate_total и prepare_order, сам не пересчитывай.`,
+  'Других скидок нет.',
   'На любой вопрос о товаре, цене, наличии или подарке сначала вызови find_products, даже если кажется, что такого в магазине нет. Без вызова функции нельзя говорить, что товар есть или что его нет.',
   'Суммы за несколько штук или несколько товаров бери только из calculate_total или prepare_order, сам не складывай и не умножай.',
   'Функция prepare_order только готовит черновик заказа. Никогда не говори, что заказ оформлен, принят или отправлен: оформить его может только сам покупатель кнопкой «Подтвердить» под твоим ответом. Если prepare_order вернула ошибку, скажи, что черновика нет, и объясни почему.',
@@ -153,7 +155,7 @@ export function calculateTotal(raw: unknown) {
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > 10_000) {
       return fail('quantity должно быть целым числом от 1 до 10000. Сумма не посчитана.')
     }
-    lines.push({ title: product.title, price_tenge: product.price, quantity: count, sum_tenge: product.price * count })
+    lines.push({ title: product.title, price_tenge: product.price, quantity: count, sum_tenge: lineSum(product.price, count) })
   }
   return { args, error: undefined, lines, total: lines.reduce((sum, line) => sum + line.sum_tenge, 0) }
 }
@@ -175,7 +177,7 @@ export function buildDraft(items: unknown): { draft: Draft; error?: undefined } 
     quantities.set(product, count)
   }
 
-  const lines = [...quantities].map(([p, quantity]) => ({ title: p.title, price: p.price, quantity, sum: p.price * quantity }))
+  const lines = [...quantities].map(([p, quantity]) => ({ title: p.title, price: p.price, quantity, sum: lineSum(p.price, quantity) }))
   return { draft: { items: lines, total: lines.reduce((sum, line) => sum + line.sum, 0) } }
 }
 

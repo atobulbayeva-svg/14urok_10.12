@@ -49,6 +49,7 @@ export function DraftCard({ draft }: { draft: Draft }) {
             <li key={item.title} className="flex justify-between gap-3">
               <span>
                 {item.title} × {item.quantity}
+                {item.sum < item.price * item.quantity && <span className="text-muted-foreground"> · опт</span>}
               </span>
               <span className="whitespace-nowrap">{money(item.sum)}</span>
             </li>

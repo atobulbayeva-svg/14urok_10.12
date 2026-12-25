@@ -22,6 +22,12 @@ const bySa3 = { license: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.or
 const publicDomain = { license: 'общественное достояние', licenseUrl: 'https://creativecommons.org/publicdomain/mark/1.0/' }
 const file = (name: string) => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(name)}`
 
+// Опт: от стольки штук одного товара на эту позицию действует скидка
+export const WHOLESALE_FROM = 10
+export const WHOLESALE_PERCENT = 10
+export const lineSum = (price: number, quantity: number) =>
+  quantity >= WHOLESALE_FROM ? Math.round((price * quantity * (100 - WHOLESALE_PERCENT)) / 100) : price * quantity
+
 // Примерный ассортимент: названия и цены нужно заменить на настоящие
 export const products: Product[] = [
   { id: 'togyz', title: 'Тогыз кумалак', description: 'Подарочный игровой набор с вашим знаком', category: 'Национальные сувениры', price: 21000, photo: 'https://upload.wikimedia.org/wikipedia/commons/1/17/Togyzkumalak.jpg',

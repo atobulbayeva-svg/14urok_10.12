@@ -1,9 +1,9 @@
 import { PlusIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button.tsx'
-import { products } from './products.ts'
+import { lineSum, products } from './products.ts'
 import { ProductPhoto } from './ProductPhoto.tsx'
 
-// Предложения в корзине: обычные правила, без ИИ. Цены берутся из каталога, скидок нет
+// Предложения в корзине: обычные правила, без ИИ. Цены и оптовая скидка берутся из каталога
 const clothing = ['tshirt', 'sweatshirt', 'hoodie']
 const companions = [
   { id: 'bag', why: 'В шоппере удобно вручать подарок' },
@@ -69,7 +69,10 @@ export function Offers({ cart, onAdd }: Props) {
             Комплект «Для новой команды»: добавим {rest.map((item) => `${byId(item.id).title.toLowerCase()} × ${item.quantity}`).join(', ')}.
           </p>
           <Button variant="outline" className="h-auto min-h-9 whitespace-normal" onClick={() => onAdd(rest)}>
-            Собрать комплект · +{money(rest.reduce((sum, item) => sum + byId(item.id).price * item.quantity, 0))}
+            Собрать комплект · +{money(rest.reduce((sum, { id, quantity }) => {
+              const { price } = byId(id)
+              return sum + lineSum(price, (cart[id] ?? 0) + quantity) - lineSum(price, cart[id] ?? 0)
+            }, 0))}
           </Button>
         </div>
       )}
