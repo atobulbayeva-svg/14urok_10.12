@@ -83,12 +83,13 @@ export function Consultant({ onAdd }: { onAdd: (items: Item[]) => void }) {
                 {added ? 'Добавлено в корзину' : 'Добавить расчёт в корзину'}
               </Button>
             )}
-            <div className="border-t pt-4 text-xs text-muted-foreground">
-              <h3 className="mb-2 font-semibold">Журнал</h3>
+            {/* свёрнут: покупателю он не нужен, открывается для проверки работы консультанта */}
+            <details className="border-t pt-4 text-xs text-muted-foreground">
+              <summary className="cursor-pointer select-none">Журнал вызовов (для проверки)</summary>
               {reply.calls.length === 0 ? (
-                <p>без функции</p>
+                <p className="mt-2">без функции</p>
               ) : (
-                <ul className="flex flex-col gap-2">
+                <ul className="mt-2 flex flex-col gap-2">
                   {reply.calls.map((call, i) => (
                     <li key={i} className="break-words">
                       <code>{call.name}({JSON.stringify(call.args)})</code> —{' '}
@@ -106,7 +107,7 @@ export function Consultant({ onAdd }: { onAdd: (items: Item[]) => void }) {
                   ))}
                 </ul>
               )}
-            </div>
+            </details>
           </>
         )}
       </div>
