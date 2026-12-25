@@ -15,6 +15,49 @@ function Logo({ x, y, r = 13 }: { x: number; y: number; r?: number }) {
 }
 
 const art: Record<string, ReactNode> = {
+  taqiya: (
+    <>
+      <path {...body} d="M46 112 Q48 46 100 38 Q152 46 154 112 Q100 128 46 112Z" />
+      <path {...line} d="M48 92 Q100 108 152 92 M100 38 V30" />
+      <path {...line} d="M58 103 l7 -6 l7 8 l7 -6 l7 8 l7 -6 l7 7 l7 -7 l7 6 l7 -8 l7 6 l7 -8 l7 6" strokeWidth={2} />
+      <Logo x={100} y={70} r={15} />
+    </>
+  ),
+  yurt: (
+    <>
+      <path {...body} d="M42 78 Q56 46 88 34 H112 Q144 46 158 78Z" />
+      <path {...body} d="M46 78 H154 V138 H46Z" />
+      <path {...dark} d="M90 34 Q100 20 110 34Z" />
+      <path {...line} d="M46 92 H154 M72 46 L62 78 M128 46 L138 78 M56 92 l10 14 l10 -14 M124 92 l10 14 l10 -14" />
+      <path {...dark} d="M86 138 V108 Q100 98 114 108 V138Z" />
+      <Logo x={100} y={62} r={12} />
+    </>
+  ),
+  dombra: (
+    <g transform="rotate(38 100 80)">
+      <rect {...dark} x="94" y="6" width="12" height="80" rx="3" />
+      <path {...body} d="M100 70 C128 84 136 108 130 126 C124 146 108 150 100 150 C92 150 76 146 70 126 C64 108 72 84 100 70Z" />
+      <path {...line} d="M97 14 V132 M103 14 V132 M88 132 H112" strokeWidth={1.5} />
+      <Logo x={100} y={108} r={13} />
+    </g>
+  ),
+  piala: (
+    <>
+      <path {...body} d="M34 70 H118 Q114 116 90 122 H62 Q38 116 34 70Z" />
+      <path {...body} d="M104 96 H176 Q172 132 154 136 H126 Q108 132 104 96Z" />
+      <path {...line} d="M38 84 H114 M64 122 V130 H88 V122" />
+      <Logo x={76} y={101} r={11} />
+      <Logo x={140} y={116} r={9} />
+    </>
+  ),
+  felt: (
+    <>
+      <rect {...body} x="42" y="36" width="116" height="100" rx="10" />
+      <path {...line} d="M42 46 L100 84 L158 46" />
+      <path {...line} d="M52 122 q8 -12 16 0 q8 12 16 0 q8 -12 16 0 q8 12 16 0 q8 -12 16 0 q8 12 16 0" />
+      <Logo x={100} y={84} r={14} />
+    </>
+  ),
   tshirt: (
     <>
       <path {...body} d="M62 34 L84 26 Q100 40 116 26 L138 34 L166 60 L148 80 L136 70 V140 H64 V70 L52 80 L34 60Z" />

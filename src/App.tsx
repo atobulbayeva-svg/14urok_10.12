@@ -6,7 +6,7 @@ import { products, type Category, type Product } from './products.ts'
 type Cart = Record<string, number>
 type Filter = Category | 'Все'
 
-const filters: Filter[] = ['Все', 'Одежда', 'Посуда', 'Канцелярия', 'Аксессуары']
+const filters: Filter[] = ['Все', 'Национальные сувениры', 'Одежда', 'Посуда', 'Канцелярия', 'Аксессуары']
 const money = (value: number) => `${value.toLocaleString('ru-RU')} ₸`
 const heroItems = ['hoodie', 'mug', 'bag', 'bottle']
 
