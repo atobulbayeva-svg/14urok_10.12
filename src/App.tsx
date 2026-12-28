@@ -14,14 +14,15 @@ import { ORDER_PHONE, WHATSAPP_URL } from './OrderForm.tsx'
 import { ProductPhoto } from './ProductPhoto.tsx'
 import { Stepper } from './Stepper.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
-import { products, unsplash, type Category, MIN_ORDER, WHOLESALE_FROM, WHOLESALE_PERCENT } from './products.ts'
+import { products, type Category, MIN_ORDER, WHOLESALE_FROM, WHOLESALE_PERCENT } from './products.ts'
 
 type Cart = Record<string, number>
 type Filter = Category | 'Все'
 
 const filters: Filter[] = ['Все', 'Национальные сувениры', 'Одежда', 'Посуда', 'Канцелярия', 'Аксессуары', 'Гаджеты']
 const money = (value: number) => `${value.toLocaleString('ru-RU')} ₸`
-const heroPhotos = ['1649931297407-b284db917e47', '1581655353564-df123a1eb820', '1601142189538-ff180a78aef6', '1650959858546-d09833d5317b']
+// верхний ряд показывает фото этих товаров и обновляется вместе с ними
+const heroProducts = ['dombra', 'piala', 'taqiya', 'togyz'].map((id) => products.find((p) => p.id === id)!)
 
 function loadCart(): Cart {
   try {
@@ -162,9 +163,9 @@ function App() {
               {['Печать', 'Вышивка', 'Гравировка'].map((perk) => <Badge key={perk} variant="secondary">{perk}</Badge>)}
             </div>
             <div className="mt-6 grid w-full grid-cols-2 gap-4 md:grid-cols-4" aria-hidden="true">
-              {heroPhotos.map((id) => (
-                <div key={id} className="aspect-square overflow-hidden rounded-xl border bg-muted">
-                  <img className="size-full object-cover" src={unsplash(id)} alt="" />
+              {heroProducts.map((p) => (
+                <div key={p.id} className="aspect-square overflow-hidden rounded-xl border bg-muted">
+                  <ProductPhoto product={p} />
                 </div>
               ))}
             </div>
