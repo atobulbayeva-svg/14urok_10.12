@@ -44,6 +44,8 @@ export function useConversation() {
   // вопрос, на который ещё нет ответа
   const [pending, setPending] = useState('')
   const [failed, setFailed] = useState('')
+  // набранный, но не отправленный текст: не пропадает, если закрыть окно
+  const [question, setQuestion] = useState('')
   const lastId = useRef(Math.max(0, ...turns.map((turn) => turn.id)))
   // растёт по «Новый разговор»: опоздавший ответ из старого разговора отбрасываем
   const conversation = useRef(0)
@@ -91,14 +93,19 @@ export function useConversation() {
     setTurns([])
     setPending('')
     setFailed('')
+    setQuestion('')
   }
 
-  return { turns, pending, failed, ask, update, reset }
+  // есть к чему вернуться: тогда кнопка в шапке зовёт продолжить
+  const started = turns.length > 0 || !!pending
+
+  return { turns, pending, failed, question, setQuestion, started, ask, update, reset }
 }
 
 export function Consultant({ conversation, onAdd }: { conversation: ReturnType<typeof useConversation>; onAdd: (items: Item[]) => void }) {
-  const { turns, pending, failed, ask, update, reset } = conversation
-  const [question, setQuestion] = useState('')
+  const { turns, pending, failed, question, setQuestion, started, ask, update, reset } = conversation
+  // «Новый разговор» стирает переписку, поэтому сначала переспрашиваем
+  const [confirming, setConfirming] = useState(false)
   const end = useRef<HTMLDivElement>(null)
   // новая попытка черновика, даже неудачная, отменяет прежний: покупатель уже просит другое
   const lastDraft = turns.findLast((turn) => turn.draft || turn.calls.some((call) => call.name === 'prepare_order'))?.id
@@ -118,18 +125,30 @@ export function Consultant({ conversation, onAdd }: { conversation: ReturnType<t
 
   return (
     <div className="flex flex-col gap-4">
-      {(turns.length > 0 || pending) && (
-        <Button
-          variant="outline"
-          className="self-start"
-          onClick={() => {
-            reset()
-            setQuestion('')
-          }}
-        >
-          Новый разговор
-        </Button>
-      )}
+      {started &&
+        (confirming ? (
+          <div role="group" aria-label="Начать новый разговор?" className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
+            <p>Переписка и черновик удалятся. Начать заново?</p>
+            <div className="flex gap-2">
+              <Button
+                className="flex-1"
+                onClick={() => {
+                  reset()
+                  setConfirming(false)
+                }}
+              >
+                Да, начать заново
+              </Button>
+              <Button className="flex-1" variant="outline" onClick={() => setConfirming(false)}>
+                Отмена
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="outline" className="self-start" onClick={() => setConfirming(true)}>
+            Новый разговор
+          </Button>
+        ))}
 
       <div aria-live="polite" className="flex flex-col gap-4">
         {turns.map((turn) => {

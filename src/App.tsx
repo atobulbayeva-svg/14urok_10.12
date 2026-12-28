@@ -102,8 +102,13 @@ function App() {
           </nav>
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <Button variant="outline" aria-label="Консультант" onClick={() => setAsking(true)}>
-              <MessageCircleIcon /> <span className="hidden sm:inline">Консультант</span>
+            <Button variant={conversation.started ? 'default' : 'outline'} aria-label={conversation.started ? 'Продолжить диалог с консультантом' : 'Консультант'} onClick={() => setAsking(true)}>
+              <MessageCircleIcon />
+              {conversation.started ? (
+                <span>Продолжить<span className="hidden sm:inline"> диалог</span></span>
+              ) : (
+                <span className="hidden sm:inline">Консультант</span>
+              )}
             </Button>
             <Button variant="outline" onClick={() => setOpen(true)}>
               <ShoppingCartIcon /> Корзина <Badge variant={count ? 'default' : 'secondary'}>{count}</Badge>
