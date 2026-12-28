@@ -14,6 +14,7 @@ import { ProductPhoto } from './ProductPhoto.tsx'
 import { products, type Product } from './products.ts'
 
 type Version = { id: string; prompt: string; english: string; created: number }
+type CheckAnswer = { question: string; answer: 'да' | 'нет'; reason: string }
 
 const errors: Record<string, string> = {
   password: 'Неверный пароль.',
@@ -21,6 +22,9 @@ const errors: Record<string, string> = {
   'too many requests': 'Слишком много запросов. Подождите минуту.',
   translate: 'Не получилось перевести промпт. Попробуйте ещё раз.',
   paint: 'Модель не создала фото. Попробуйте ещё раз или измените промпт.',
+  check: 'Не получилось проверить фото. Попробуйте ещё раз.',
+  'daily limit': 'Дневной лимит Workers AI закончился. Он обновится в 05:00 по Астане.',
+  'no questions': 'В файле check-questions.txt нет вопросов.',
 }
 const explain = (error: unknown) => errors[error instanceof Error ? error.message : ''] ?? 'Что-то пошло не так. Попробуйте ещё раз.'
 
@@ -85,6 +89,45 @@ function Login({ onLogin }: { onLogin: (key: string) => void }) {
 const PublishedBadge = () => (
   <Badge className="bg-green-700 text-white"><CheckIcon /> Опубликовано</Badge>
 )
+
+// Кнопка «Проверить» и ответы модели под картинкой
+function Check({ accessKey, product, version }: { accessKey: string; product: Product; version: Version }) {
+  const [answers, setAnswers] = useState<CheckAnswer[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function check() {
+    setBusy(true)
+    setError('')
+    setAnswers([])
+    try {
+      const image = await sourceImage(product)
+      setAnswers(await api<CheckAnswer[]>(accessKey, 'check', { product: product.id, id: version.id, image }))
+    } catch (e) {
+      setError(explain(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <ul role="status" className="flex flex-col gap-2 text-sm empty:hidden">
+        {answers.map((item, i) => (
+          <li key={i}>
+            <p className="font-medium">
+              {item.question}{' '}
+              <span className={item.answer === 'да' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}>{item.answer === 'да' ? 'Да' : 'Нет'}</span>
+            </p>
+            <p className="text-muted-foreground">{item.reason}</p>
+          </li>
+        ))}
+      </ul>
+      {error && <Alert>{error}</Alert>}
+      <Button variant="outline" disabled={busy} onClick={check}>{busy ? 'Проверяю…' : 'Проверить'}</Button>
+    </div>
+  )
+}
 
 function Workshop({ accessKey, product }: { accessKey: string; product: Product }) {
   const current = usePublished()[product.id]
@@ -182,6 +225,7 @@ function Workshop({ accessKey, product }: { accessKey: string; product: Product 
             <div className="aspect-square overflow-hidden rounded-md border bg-neutral-100">
               <img className="size-full object-cover" src={photoUrl(version.id)} alt={`Версия ${versions.length - i}: ${version.prompt}`} />
             </div>
+            <Check accessKey={accessKey} product={product} version={version} />
             <div className="flex items-center justify-between gap-2">
               <strong className="text-sm">Версия {versions.length - i}</strong>
               {current === version.id && <PublishedBadge />}

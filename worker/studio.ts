@@ -1,6 +1,7 @@
 // Фотостудия: хозяин магазина улучшает фото товаров. Всё, кроме показа фото, только по паролю
 import { heroes, statuePrompt } from '../src/heroes.ts'
 import { products } from '../src/products.ts'
+import { checkPhoto, questions } from './check.ts'
 
 const TRANSLATOR = '@cf/google/gemma-4-26b-a4b-it'
 const PAINTER = '@cf/black-forest-labs/flux-2-klein-4b'
@@ -108,6 +109,35 @@ async function generate(env: StudioEnv, data: Record<string, unknown>, product: 
   return json(version)
 }
 
+const toBase64 = (bytes: Uint8Array) => {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(binary)
+}
+
+const mime = (bytes: Uint8Array) => (bytes[0] === 0x89 ? 'image/png' : 'image/jpeg')
+
+async function check(env: StudioEnv, data: Record<string, unknown>, product: string) {
+  const image = typeof data.image === 'string' ? data.image : ''
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > MAX_IMAGE_CHARS) return fail('bad request', 400)
+  const version = (await versions(env, product)).find((v) => v.id === data.id)
+  const body = version && (await env.PHOTOS.get(`photo:${version.id}`, 'arrayBuffer'))
+  if (!body) return fail('not found', 404)
+  if (!questions.length) return fail('no questions', 500)
+
+  const result = new Uint8Array(body)
+  const title = products.find((p) => p.id === product)!.title
+  let answers = null
+  try {
+    answers = await checkPhoto(env.AI, title, `data:image/jpeg;base64,${image}`, `data:${mime(result)};base64,${toBase64(result)}`)
+  } catch (error) {
+    console.error('check', error)
+    // 4006: закончился бесплатный дневной лимит Workers AI
+    if (String(error).includes('4006')) return fail('daily limit', 429)
+  }
+  return answers ? json(answers) : fail('check', 502)
+}
+
 // id === null возвращает на сайт исходное фото из каталога
 async function publish(env: StudioEnv, data: Record<string, unknown>, product: string) {
   const { id } = data
@@ -129,8 +159,7 @@ export async function studio(request: Request, env: StudioEnv) {
   if (photo) {
     const body = await env.PHOTOS.get(`photo:${photo[1]}`, 'arrayBuffer')
     if (!body) return new Response(null, { status: 404 })
-    const png = new Uint8Array(body)[0] === 0x89
-    return new Response(body, { headers: { 'content-type': png ? 'image/png' : 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable' } })
+    return new Response(body, { headers: { 'content-type': mime(new Uint8Array(body)), 'cache-control': 'public, max-age=31536000, immutable' } })
   }
 
   if (!pathname.startsWith('/api/studio/')) return new Response(null, { status: 404 })
@@ -162,6 +191,10 @@ export async function studio(request: Request, env: StudioEnv) {
     // отдельный, более строгий предел: каждое фото расходует квоту Workers AI
     if (env.CONSULTANT_LIMIT && !(await env.CONSULTANT_LIMIT.limit({ key })).success) return fail('too many requests', 429)
     return generate(env, data, product)
+  }
+  if (pathname === '/api/studio/check') {
+    if (env.CONSULTANT_LIMIT && !(await env.CONSULTANT_LIMIT.limit({ key })).success) return fail('too many requests', 429)
+    return check(env, data, product)
   }
   if (pathname === '/api/studio/publish') return publish(env, data, product)
   return new Response(null, { status: 404 })
