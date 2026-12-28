@@ -26,7 +26,7 @@ function parse(content: string): CheckAnswer[] | null {
   }
 }
 
-export async function checkPhoto(ai: Ai, product: string, original: string, result: string) {
+export async function checkPhoto(ai: Ai, product: string, prompt: string, original: string, result: string) {
   const reply = (await ai.run(CHECKER, {
     messages: [
       {
@@ -40,6 +40,7 @@ export async function checkPhoto(ai: Ai, product: string, original: string, resu
           picture(original),
           { type: 'text', text: 'Новая картинка:' },
           picture(result),
+          { type: 'text', text: `Промпт, по которому сделана новая картинка: ${prompt}` },
           { type: 'text', text: `Вопросы:\n${questions.map((q, i) => `${i + 1}. ${q}`).join('\n')}` },
         ],
       },
@@ -53,4 +54,30 @@ export async function checkPhoto(ai: Ai, product: string, original: string, resu
   const answers = parse(content)
   if (!answers) console.error('check: unexpected reply', content.slice(0, 500))
   return answers
+}
+
+// Одна новая строка в промпт про то, что проверка нашла не так: по-английски для FLUX и по-русски для хозяина
+export async function fixLine(ai: Ai, prompt: string, problems: string) {
+  const reply = (await ai.run(CHECKER, {
+    messages: [
+      {
+        role: 'system',
+        content: 'Ты улучшаешь промпт для модели, которая редактирует фото товара. Тебе дают промпт и проблемы, найденные на картинке. Напиши одну короткую строку-указание, которую надо дописать в конец промпта, чтобы исправить эти проблемы. Не переписывай и не отменяй то, что уже есть в промпте. Верни только JSON вида {"en":"строка по-английски","ru":"та же строка по-русски"}.',
+      },
+      { role: 'user', content: `Промпт:\n${prompt}\n\nПроблемы:\n${problems}` },
+    ],
+    response_format: { type: 'json_object' },
+    max_completion_tokens: 400,
+    chat_template_kwargs: { enable_thinking: false },
+  } as never)) as { choices?: { message?: { content?: string | null } }[] }
+  const content = reply.choices?.[0]?.message?.content ?? ''
+  try {
+    const { en, ru } = Object(JSON.parse(content.slice(content.indexOf('{'), content.lastIndexOf('}') + 1))) as Record<string, unknown>
+    const line = (value: unknown) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 300) : '')
+    if (line(en) && line(ru)) return { en: line(en), ru: line(ru) }
+  } catch {
+    // ниже запишем ответ в журнал
+  }
+  console.error('fix: unexpected reply', content.slice(0, 500))
+  return null
 }

@@ -1,5 +1,5 @@
 import { CheckIcon, DownloadIcon } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Alert } from '@/components/ui/alert.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
@@ -13,8 +13,11 @@ import { photoUrl, setPublished, usePublished } from './photos.ts'
 import { ProductPhoto } from './ProductPhoto.tsx'
 import { products, type Product } from './products.ts'
 
-type Version = { id: string; prompt: string; english: string; created: number }
+type Version = { id: string; prompt: string; english: string; created: number; added?: string[] }
 type CheckAnswer = { question: string; answer: 'да' | 'нет'; reason: string }
+type Step = { version: Version; answers?: CheckAnswer[]; line?: string }
+
+const MAX_ATTEMPTS = 3
 
 const errors: Record<string, string> = {
   password: 'Неверный пароль.',
@@ -24,6 +27,7 @@ const errors: Record<string, string> = {
   paint: 'Модель не создала фото. Попробуйте ещё раз или измените промпт.',
   check: 'Не получилось проверить фото. Попробуйте ещё раз.',
   'daily limit': 'Дневной лимит Workers AI закончился. Он обновится в 05:00 по Астане.',
+  fix: 'Не получилось дописать промпт. Попробуйте ещё раз.',
   'no questions': 'В файле check-questions.txt нет вопросов.',
 }
 const explain = (error: unknown) => errors[error instanceof Error ? error.message : ''] ?? 'Что-то пошло не так. Попробуйте ещё раз.'
@@ -90,6 +94,20 @@ const PublishedBadge = () => (
   <Badge className="bg-green-700 text-white"><CheckIcon /> Опубликовано</Badge>
 )
 
+const Answers = ({ list }: { list: CheckAnswer[] }) => (
+  <ul role="status" className="flex flex-col gap-2 text-sm empty:hidden">
+    {list.map((item, i) => (
+      <li key={i}>
+        <p className="font-medium">
+          {item.question}{' '}
+          <span className={item.answer === 'да' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}>{item.answer === 'да' ? 'Да' : 'Нет'}</span>
+        </p>
+        <p className="text-muted-foreground">{item.reason}</p>
+      </li>
+    ))}
+  </ul>
+)
+
 // Кнопка «Проверить» и ответы модели под картинкой
 function Check({ accessKey, product, version }: { accessKey: string; product: Product; version: Version }) {
   const [answers, setAnswers] = useState<CheckAnswer[]>([])
@@ -112,17 +130,7 @@ function Check({ accessKey, product, version }: { accessKey: string; product: Pr
 
   return (
     <div className="flex flex-col gap-2">
-      <ul role="status" className="flex flex-col gap-2 text-sm empty:hidden">
-        {answers.map((item, i) => (
-          <li key={i}>
-            <p className="font-medium">
-              {item.question}{' '}
-              <span className={item.answer === 'да' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}>{item.answer === 'да' ? 'Да' : 'Нет'}</span>
-            </p>
-            <p className="text-muted-foreground">{item.reason}</p>
-          </li>
-        ))}
-      </ul>
+      <Answers list={answers} />
       {error && <Alert>{error}</Alert>}
       <Button variant="outline" disabled={busy} onClick={check}>{busy ? 'Проверяю…' : 'Проверить'}</Button>
     </div>
@@ -138,6 +146,17 @@ function Workshop({ accessKey, product }: { accessKey: string; product: Product 
   const [error, setError] = useState('')
   // что только что сделали с фото на сайте
   const [notice, setNotice] = useState('')
+  // шаги «Создать с проверкой» и что происходит сейчас
+  const [steps, setSteps] = useState<Step[]>([])
+  const [progress, setProgress] = useState('')
+  // если открыли другой товар, цепочку не продолжаем и квоту не тратим
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
 
   useEffect(() => {
     api<Version[]>(accessKey, `versions?product=${product.id}`)
@@ -158,9 +177,49 @@ function Workshop({ accessKey, product }: { accessKey: string; product: Product 
     }
   }
 
+  // flux рисует → gemma проверяет → на «нет» дописывает строку в промпт → flux рисует снова
+  async function createChecked() {
+    const image = await sourceImage(product)
+    let request: object = { prompt, hero }
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS && open.current; attempt++) {
+      const say = (what: string) => setProgress(`Попытка ${attempt} из ${MAX_ATTEMPTS}: ${what}`)
+      const update = (change: Partial<Step>) => setSteps((list) => list.map((step, i) => (i === attempt - 1 ? { ...step, ...change } : step)))
+
+      say('рисую…')
+      const version = await api<Version>(accessKey, 'generate', { product: product.id, image, ...request })
+      setVersions((list) => [...list, version])
+      setSteps((list) => [...list, { version }])
+      if (!open.current) return
+
+      say('проверяю…')
+      const answers = await api<CheckAnswer[]>(accessKey, 'check', { product: product.id, id: version.id, image })
+      update({ answers })
+      const failed = answers.filter((a) => a.answer === 'нет')
+      if (!failed.length) return setProgress(`Готово: попытка ${attempt} прошла проверку.`)
+      if (attempt === MAX_ATTEMPTS) return setProgress(`Сделано ${MAX_ATTEMPTS} попытки, замечания остались. Выберите лучшую версию сами.`)
+      if (!open.current) return
+
+      say('дописываю промпт…')
+      const line = await api<{ en: string; ru: string }>(accessKey, 'fix', { product: product.id, id: version.id, failed })
+      update({ line: line.ru })
+      request = { from: version.id, line: line.en, note: line.ru }
+    }
+  }
+
   const create = (event: FormEvent) => {
     event.preventDefault()
+    const checked = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'checked'
+    setSteps([])
+    setProgress('')
     run(async () => {
+      if (checked) {
+        try {
+          return await createChecked()
+        } catch (e) {
+          setProgress('Цепочка остановилась из-за ошибки.')
+          throw e
+        }
+      }
       const image = await sourceImage(product)
       const version = await api<Version>(accessKey, 'generate', { product: product.id, prompt, hero, image })
       setVersions((list) => [...list, version])
@@ -193,9 +252,32 @@ function Workshop({ accessKey, product }: { accessKey: string; product: Product 
           <Label htmlFor="studio-prompt">{hero ? 'Дополнительные пожелания (необязательно)' : `Что сделать с фото «${product.title}»`}</Label>
           <Textarea id="studio-prompt" required={!hero} maxLength={500} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Например: поставь на светлый деревянный стол, мягкий дневной свет, сам товар не меняй" />
         </div>
-        <Button type="submit" size="lg" className="self-start" disabled={busy || (!hero && !prompt.trim())}>{busy ? 'Подождите…' : 'Создать'}</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="lg" disabled={busy || (!hero && !prompt.trim())}>{busy ? 'Подождите…' : 'Создать'}</Button>
+          <Button type="submit" value="checked" size="lg" variant="outline" disabled={busy || (!hero && !prompt.trim())}>Создать с проверкой</Button>
+        </div>
         {error && <Alert>{error}</Alert>}
       </form>
+
+      {(progress || steps.length > 0) && (
+        <section aria-label="Шаги проверки" className="flex flex-col gap-3">
+          <p role="status" className="text-sm font-semibold">{progress}</p>
+          <ol className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {steps.map((step, i) => (
+              <li key={step.version.id}>
+                <Card className="h-full gap-3 overflow-hidden p-3">
+                  <strong className="text-sm">Попытка {i + 1}</strong>
+                  <div className="aspect-square overflow-hidden rounded-md border bg-neutral-100">
+                    <img className="size-full object-cover" src={photoUrl(step.version.id)} alt={`Попытка ${i + 1}`} />
+                  </div>
+                  {step.answers && <Answers list={step.answers} />}
+                  {step.line && <p className="rounded-md bg-muted p-2 text-sm"><span className="font-medium">Дописано в промпт:</span> {step.line}</p>}
+                </Card>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       <div role="status" className="flex flex-col gap-1 rounded-xl border p-4 text-sm">
         <p className="font-semibold">
@@ -232,7 +314,8 @@ function Workshop({ accessKey, product }: { accessKey: string; product: Product 
             </div>
             <div className="flex-1 text-sm">
               <p>{version.prompt}</p>
-              <p className="text-muted-foreground">Перевод: {version.english}</p>
+              {version.added?.map((line, n) => <p key={n}>Дописано: {line}</p>)}
+              <p className="whitespace-pre-line text-muted-foreground">Перевод: {version.english}</p>
             </div>
             <Button asChild variant="outline">
               <a href={photoUrl(version.id)} download={`${product.id}-${versions.length - i}.jpg`}><DownloadIcon /> Скачать</a>

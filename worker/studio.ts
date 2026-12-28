@@ -1,7 +1,7 @@
 // Фотостудия: хозяин магазина улучшает фото товаров. Всё, кроме показа фото, только по паролю
 import { heroes, statuePrompt } from '../src/heroes.ts'
 import { products } from '../src/products.ts'
-import { checkPhoto, questions } from './check.ts'
+import { checkPhoto, fixLine, questions } from './check.ts'
 
 const TRANSLATOR = '@cf/google/gemma-4-26b-a4b-it'
 const PAINTER = '@cf/black-forest-labs/flux-2-klein-4b'
@@ -11,7 +11,8 @@ const MAX_IMAGE_CHARS = 1_000_000
 const MAX_VERSIONS = 30
 
 export type StudioEnv = { AI: Ai; PHOTOS: KVNamespace; CONSULTANT_LIMIT?: RateLimit; STUDIO_LIMIT?: RateLimit; STUDIO_PASSWORD?: string }
-export type Version = { id: string; prompt: string; english: string; created: number }
+// added: строки, дописанные в промпт после проверки, по-русски
+export type Version = { id: string; prompt: string; english: string; created: number; added?: string[] }
 
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } })
 const fail = (error: string, status: number) => json({ error }, status)
@@ -32,6 +33,10 @@ function decode(value: string | null) {
     return ''
   }
 }
+
+const text = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+// 4006: закончился бесплатный дневной лимит Workers AI
+const outOfQuota = (error: unknown) => String(error).includes('4006')
 
 const fromBase64 = (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0))
 
@@ -61,19 +66,12 @@ async function paint(ai: Ai, prompt: string, image: Uint8Array) {
   return reply.image ? fromBase64(reply.image) : null
 }
 
-async function generate(env: StudioEnv, data: Record<string, unknown>, product: string) {
+// Промпт первой попытки: пожелания хозяина и, если выбран, стиль «Скульптура»
+async function firstPrompt(env: StudioEnv, data: Record<string, unknown>, product: string) {
   const prompt = typeof data.prompt === 'string' ? data.prompt.trim().slice(0, MAX_PROMPT) : ''
-  const image = typeof data.image === 'string' ? data.image : ''
   // в стиле «Скульптура» промпт составляет код, свои пожелания писать необязательно
   const hero = heroes.find((h) => h.id === data.hero)
-  if (data.hero && !hero) return fail('bad request', 400)
-  if ((!prompt && !hero) || !image || image.length > MAX_IMAGE_CHARS) return fail('bad request', 400)
-  let source: Uint8Array
-  try {
-    source = fromBase64(image)
-  } catch {
-    return fail('bad request', 400)
-  }
+  if ((data.hero && !hero) || (!prompt && !hero)) return fail('bad request', 400)
 
   let wishes = ''
   if (prompt) {
@@ -81,22 +79,51 @@ async function generate(env: StudioEnv, data: Record<string, unknown>, product: 
       wishes = await translate(env.AI, prompt)
     } catch (error) {
       console.error('translate', error)
+      if (outOfQuota(error)) return fail('daily limit', 429)
     }
     if (!wishes) return fail('translate', 502)
   }
   const item = products.find((p) => p.id === product)!
-  const english = hero ? [statuePrompt(hero, item), wishes].filter(Boolean).join(' ') : wishes
+  return {
+    prompt: hero ? [`Скульптура: ${hero.name}`, prompt].filter(Boolean).join('. ') : prompt,
+    english: hero ? [statuePrompt(hero, item), wishes].filter(Boolean).join(' ') : wishes,
+  }
+}
+
+// Повторная попытка: промпт прошлой версии целиком и ещё одна строка в конце
+async function nextPrompt(env: StudioEnv, data: Record<string, unknown>, product: string) {
+  const base = (await versions(env, product)).find((v) => v.id === data.from)
+  const line = text(data.line, 300)
+  const note = text(data.note, 300)
+  if (!base) return fail('not found', 404)
+  if (!line || !note) return fail('bad request', 400)
+  return { prompt: base.prompt, english: `${base.english}\n${line}`, added: [...(base.added ?? []), note] }
+}
+
+async function generate(env: StudioEnv, data: Record<string, unknown>, product: string) {
+  const image = typeof data.image === 'string' ? data.image : ''
+  if (!image || image.length > MAX_IMAGE_CHARS) return fail('bad request', 400)
+  let source: Uint8Array
+  try {
+    source = fromBase64(image)
+  } catch {
+    return fail('bad request', 400)
+  }
+
+  const next = data.from ? await nextPrompt(env, data, product) : await firstPrompt(env, data, product)
+  if (next instanceof Response) return next
+  const { english } = next
 
   let result: Uint8Array | null = null
   try {
     result = await paint(env.AI, english, source)
   } catch (error) {
     console.error('paint', error)
+    if (outOfQuota(error)) return fail('daily limit', 429)
   }
   if (!result) return json({ error: 'paint', english }, 502)
 
-  const label = hero ? [`Скульптура: ${hero.name}`, prompt].filter(Boolean).join('. ') : prompt
-  const version: Version = { id: crypto.randomUUID(), prompt: label, english, created: Date.now() }
+  const version: Version = { id: crypto.randomUUID(), ...next, created: Date.now() }
   await env.PHOTOS.put(`photo:${version.id}`, result as BufferSource)
   const all = [...(await versions(env, product)), version]
   // старые версии удаляем, но не ту, что стоит на сайте
@@ -129,13 +156,33 @@ async function check(env: StudioEnv, data: Record<string, unknown>, product: str
   const title = products.find((p) => p.id === product)!.title
   let answers = null
   try {
-    answers = await checkPhoto(env.AI, title, `data:image/jpeg;base64,${image}`, `data:${mime(result)};base64,${toBase64(result)}`)
+    answers = await checkPhoto(env.AI, title, version.english, `data:image/jpeg;base64,${image}`, `data:${mime(result)};base64,${toBase64(result)}`)
   } catch (error) {
     console.error('check', error)
-    // 4006: закончился бесплатный дневной лимит Workers AI
-    if (String(error).includes('4006')) return fail('daily limit', 429)
+    if (outOfQuota(error)) return fail('daily limit', 429)
   }
   return answers ? json(answers) : fail('check', 502)
+}
+
+// Что дописать в промпт: по ответам «нет» на проверке
+async function fix(env: StudioEnv, data: Record<string, unknown>, product: string) {
+  const version = (await versions(env, product)).find((v) => v.id === data.id)
+  if (!version) return fail('not found', 404)
+  const problems = (Array.isArray(data.failed) ? data.failed.slice(0, 20) : [])
+    .map((item) => Object(item) as Record<string, unknown>)
+    .map((item) => [text(item.question, 300), text(item.reason, 500)])
+    .filter(([question, reason]) => question && reason)
+    .map(([question, reason]) => `- ${question} Нет: ${reason}`)
+    .join('\n')
+  if (!problems) return fail('bad request', 400)
+  let line = null
+  try {
+    line = await fixLine(env.AI, version.english, problems)
+  } catch (error) {
+    console.error('fix', error)
+    if (outOfQuota(error)) return fail('daily limit', 429)
+  }
+  return line ? json(line) : fail('fix', 502)
 }
 
 // id === null возвращает на сайт исходное фото из каталога
@@ -192,9 +239,10 @@ export async function studio(request: Request, env: StudioEnv) {
     if (env.CONSULTANT_LIMIT && !(await env.CONSULTANT_LIMIT.limit({ key })).success) return fail('too many requests', 429)
     return generate(env, data, product)
   }
-  if (pathname === '/api/studio/check') {
-    if (env.CONSULTANT_LIMIT && !(await env.CONSULTANT_LIMIT.limit({ key })).success) return fail('too many requests', 429)
-    return check(env, data, product)
+  if (pathname === '/api/studio/check' || pathname === '/api/studio/fix') {
+    // свой счётчик, чтобы цепочка из 3 попыток не упиралась в предел на создание фото
+    if (env.CONSULTANT_LIMIT && !(await env.CONSULTANT_LIMIT.limit({ key: `check:${key}` })).success) return fail('too many requests', 429)
+    return pathname === '/api/studio/check' ? check(env, data, product) : fix(env, data, product)
   }
   if (pathname === '/api/studio/publish') return publish(env, data, product)
   return new Response(null, { status: 404 })
