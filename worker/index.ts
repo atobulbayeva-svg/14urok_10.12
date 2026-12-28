@@ -1,8 +1,9 @@
 import { lineSum, MIN_ORDER, products } from '../src/products.ts'
 import { buildDraft, consultant } from './consultant.ts'
+import { studio, type StudioEnv } from './studio.ts'
 
 // Секреты задаются в Cloudflare: Settings → Variables and Secrets
-type Env = { AI: Ai; CONSULTANT_LIMIT?: RateLimit; TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string }
+type Env = StudioEnv & { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string }
 
 const json = (data: unknown, status = 200) => Response.json(data, { status })
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '')
@@ -125,6 +126,6 @@ export default {
       if (pathname === '/api/order/confirm') return confirm(request, env)
       if (pathname === '/api/consultant') return consultant(request, env.AI, env.CONSULTANT_LIMIT)
     }
-    return new Response(null, { status: 404 })
+    return studio(request, env)
   },
 } satisfies ExportedHandler<Env>

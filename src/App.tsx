@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.t
 import { useEffect, useState, type MouseEvent } from 'react'
 import { Consultant, useConversation } from './Consultant.tsx'
 import { StoneMark } from './Logo.tsx'
+import { StudioPage } from './StudioPage.tsx'
 import { CartPage } from './CartPage.tsx'
 import { ORDER_PHONE, WHATSAPP_URL } from './OrderForm.tsx'
 import { ProductPhoto } from './ProductPhoto.tsx'
@@ -50,6 +51,9 @@ function App() {
   const [cart, setCart] = useState<Cart>(loadCart)
   const [path, setPath] = useState(window.location.pathname)
   const onCart = path === '/cart'
+  const onStudio = path === '/studio'
+  // на отдельных страницах ссылки шапки ведут обратно на главную
+  const away = onCart || onStudio
   const [sent, setSent] = useState(false)
   const [asking, setAsking] = useState(false)
   // разговор живёт здесь, чтобы не пропадать при закрытии окна
@@ -104,14 +108,14 @@ function App() {
     <>
       <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2 md:h-16 md:flex-nowrap md:py-0">
-          <a className="flex items-center gap-2" href={onCart ? '/' : '#top'} onClick={onCart ? (e) => go(e, '/') : undefined}>
+          <a className="flex items-center gap-2" href={away ? '/' : '#top'} onClick={away ? (e) => go(e, '/') : undefined}>
             <StoneMark className="h-8 w-9" />
             <span className="font-semibold tracking-[0.2em]">TAMGA</span>
           </a>
           <nav className="order-3 flex w-full overflow-x-auto md:order-none md:w-auto">
             {nav.map(([href, label]) => (
               <Button key={href} asChild variant="ghost" size="sm">
-                <a href={onCart ? `/${href}` : href} onClick={onCart ? (e) => go(e, `/${href}`) : undefined}>{label}</a>
+                <a href={away ? `/${href}` : href} onClick={away ? (e) => go(e, `/${href}`) : undefined}>{label}</a>
               </Button>
             ))}
           </nav>
@@ -129,7 +133,9 @@ function App() {
         </div>
       </header>
 
-      {onCart ? (
+      {onStudio ? (
+        <StudioPage />
+      ) : onCart ? (
         <CartPage
           cart={cart}
           sent={sent}
@@ -236,6 +242,7 @@ function App() {
             <strong className="tracking-[0.2em]">TAMGA</strong>
             <a className="hover:underline" href={WHATSAPP_URL} target="_blank" rel="noreferrer">WhatsApp: {ORDER_PHONE}</a>
             <span>Демонстрационный магазин: товары и цены указаны для примера.</span>
+            <a className="hover:underline" href="/studio" onClick={(e) => go(e, '/studio')}>Фотостудия</a>
           </div>
           <Accordion type="single" collapsible>
             <AccordionItem value="credits">

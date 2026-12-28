@@ -5,7 +5,9 @@
   "main": "./worker/index.ts",
   // Workers AI не умеет работать локально, поэтому и в разработке вызовы идут в Cloudflare
   "ai": { "binding": "AI", "remote": true },
-  "ratelimits": [{ "name": "CONSULTANT_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
+  "ratelimits": [{ "name": "CONSULTANT_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "STUDIO_LIMIT", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }],
+  // фото из Фотостудии; хранилище Cloudflare создаст сам при публикации
+  "kv_namespaces": [{ "binding": "PHOTOS" }],
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]

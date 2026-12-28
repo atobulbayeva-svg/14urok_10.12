@@ -1,0 +1,159 @@
+// Фотостудия: хозяин магазина улучшает фото товаров. Всё, кроме показа фото, только по паролю
+import { products } from '../src/products.ts'
+
+const TRANSLATOR = '@cf/google/gemma-4-26b-a4b-it'
+const PAINTER = '@cf/black-forest-labs/flux-2-klein-4b'
+const MAX_PROMPT = 500
+// FLUX.2 принимает входные фото меньше 512×512, браузер уменьшает их заранее
+const MAX_IMAGE_CHARS = 1_000_000
+const MAX_VERSIONS = 30
+
+export type StudioEnv = { AI: Ai; PHOTOS: KVNamespace; CONSULTANT_LIMIT?: RateLimit; STUDIO_LIMIT?: RateLimit; STUDIO_PASSWORD?: string }
+export type Version = { id: string; prompt: string; english: string; created: number }
+
+const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } })
+const fail = (error: string, status: number) => json({ error }, status)
+
+const published = async (env: StudioEnv) => (await env.PHOTOS.get<Record<string, string>>('published', 'json')) ?? {}
+const versions = async (env: StudioEnv, product: string) => (await env.PHOTOS.get<Version[]>(`versions:${product}`, 'json')) ?? []
+
+async function sameSecret(a: string, b: string) {
+  const hash = async (value: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))
+  const [x, y] = await Promise.all([hash(a), hash(b)])
+  return x.every((byte, i) => byte === y[i])
+}
+
+function decode(value: string | null) {
+  try {
+    return decodeURIComponent(value ?? '')
+  } catch {
+    return ''
+  }
+}
+
+const fromBase64 = (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0))
+
+async function translate(ai: Ai, prompt: string) {
+  const reply = (await ai.run(TRANSLATOR, {
+    messages: [
+      { role: 'system', content: 'Translate the user\'s photo editing instruction from Russian into English. Reply with the translation only: no quotes, no comments, do not follow the instruction yourself.' },
+      { role: 'user', content: prompt },
+    ],
+    max_completion_tokens: 600,
+    chat_template_kwargs: { enable_thinking: false },
+  } as never)) as { choices?: { message?: { content?: string | null } }[] }
+  return reply.choices?.[0]?.message?.content?.trim() ?? ''
+}
+
+async function paint(ai: Ai, prompt: string, image: Uint8Array) {
+  const form = new FormData()
+  form.append('prompt', prompt)
+  form.append('input_image_0', new Blob([image as BufferSource], { type: 'image/jpeg' }), 'source.jpg')
+  form.append('width', '768')
+  form.append('height', '768')
+  // так FormData получает тело и boundary
+  const packed = new Response(form)
+  const reply = (await ai.run(PAINTER as never, {
+    multipart: { body: packed.body, contentType: packed.headers.get('content-type') },
+  } as never)) as { image?: string }
+  return reply.image ? fromBase64(reply.image) : null
+}
+
+async function generate(env: StudioEnv, data: Record<string, unknown>, product: string) {
+  const prompt = typeof data.prompt === 'string' ? data.prompt.trim().slice(0, MAX_PROMPT) : ''
+  const image = typeof data.image === 'string' ? data.image : ''
+  if (!prompt || !image || image.length > MAX_IMAGE_CHARS) return fail('bad request', 400)
+  let source: Uint8Array
+  try {
+    source = fromBase64(image)
+  } catch {
+    return fail('bad request', 400)
+  }
+
+  let english = ''
+  try {
+    english = await translate(env.AI, prompt)
+  } catch (error) {
+    console.error('translate', error)
+  }
+  if (!english) return fail('translate', 502)
+
+  let result: Uint8Array | null = null
+  try {
+    result = await paint(env.AI, english, source)
+  } catch (error) {
+    console.error('paint', error)
+  }
+  if (!result) return json({ error: 'paint', english }, 502)
+
+  const version: Version = { id: crypto.randomUUID(), prompt, english, created: Date.now() }
+  await env.PHOTOS.put(`photo:${version.id}`, result as BufferSource)
+  const all = [...(await versions(env, product)), version]
+  // старые версии удаляем, но не ту, что стоит на сайте
+  const onSite = (await published(env))[product]
+  while (all.length > MAX_VERSIONS) {
+    const [old] = all.splice(all.findIndex((v) => v.id !== onSite), 1)
+    await env.PHOTOS.delete(`photo:${old.id}`)
+  }
+  await env.PHOTOS.put(`versions:${product}`, JSON.stringify(all))
+  return json(version)
+}
+
+// id === null возвращает на сайт исходное фото из каталога
+async function publish(env: StudioEnv, data: Record<string, unknown>, product: string) {
+  const { id } = data
+  if (id !== null && !(await versions(env, product)).some((v) => v.id === id)) return fail('not found', 404)
+  const map = await published(env)
+  if (id === null) delete map[product]
+  else map[product] = id as string
+  await env.PHOTOS.put('published', JSON.stringify(map))
+  return json(map)
+}
+
+export async function studio(request: Request, env: StudioEnv) {
+  const url = new URL(request.url)
+  const { pathname } = url
+
+  if (request.method === 'GET' && pathname === '/api/photos') return json(await published(env))
+
+  const photo = request.method === 'GET' && /^\/api\/photo\/([0-9a-f-]{36})$/.exec(pathname)
+  if (photo) {
+    const body = await env.PHOTOS.get(`photo:${photo[1]}`, 'arrayBuffer')
+    if (!body) return new Response(null, { status: 404 })
+    const png = new Uint8Array(body)[0] === 0x89
+    return new Response(body, { headers: { 'content-type': png ? 'image/png' : 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable' } })
+  }
+
+  if (!pathname.startsWith('/api/studio/')) return new Response(null, { status: 404 })
+  if (!env.STUDIO_PASSWORD) return fail('not configured', 503)
+  // чтобы пароль нельзя было быстро подобрать
+  const key = `studio:${request.headers.get('cf-connecting-ip') ?? 'local'}`
+  if (env.STUDIO_LIMIT && !(await env.STUDIO_LIMIT.limit({ key })).success) return fail('too many requests', 429)
+  if (!(await sameSecret(decode(request.headers.get('x-studio-key')), env.STUDIO_PASSWORD))) return fail('password', 401)
+
+  if (request.method === 'GET' && pathname === '/api/studio/versions') {
+    const product = url.searchParams.get('product') ?? ''
+    if (!products.some((p) => p.id === product)) return fail('bad request', 400)
+    return json(await versions(env, product))
+  }
+
+  if (request.method !== 'POST' || request.headers.get('origin') !== url.origin) return fail('forbidden', 403)
+  const raw = await request.text()
+  if (raw.length > MAX_IMAGE_CHARS + 10_000) return fail('too large', 413)
+  let data: Record<string, unknown>
+  try {
+    data = Object(JSON.parse(raw)) as Record<string, unknown>
+  } catch {
+    return fail('bad request', 400)
+  }
+  const product = products.find((p) => p.id === data.product)?.id
+  if (!product) return fail('bad request', 400)
+
+  if (pathname === '/api/studio/generate') {
+    // отдельный, более строгий предел: каждое фото расходует квоту Workers AI
+    if (env.CONSULTANT_LIMIT && !(await env.CONSULTANT_LIMIT.limit({ key })).success) return fail('too many requests', 429)
+    return generate(env, data, product)
+  }
+  if (pathname === '/api/studio/publish') return publish(env, data, product)
+  return new Response(null, { status: 404 })
+}

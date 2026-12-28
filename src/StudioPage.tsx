@@ -1,0 +1,204 @@
+import { DownloadIcon } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Alert } from '@/components/ui/alert.tsx'
+import { Badge } from '@/components/ui/badge.tsx'
+import { Button } from '@/components/ui/button.tsx'
+import { Card } from '@/components/ui/card.tsx'
+import { Input } from '@/components/ui/input.tsx'
+import { Label } from '@/components/ui/label.tsx'
+import { Textarea } from '@/components/ui/textarea.tsx'
+import { cn } from '@/lib/utils.ts'
+import { photoUrl, setPublished, usePublished } from './photos.ts'
+import { ProductPhoto } from './ProductPhoto.tsx'
+import { products, type Product } from './products.ts'
+
+type Version = { id: string; prompt: string; english: string; created: number }
+
+const errors: Record<string, string> = {
+  password: 'Неверный пароль.',
+  'not configured': 'Пароль студии не задан. Добавьте секрет STUDIO_PASSWORD в настройках Worker в Cloudflare.',
+  'too many requests': 'Слишком много запросов. Подождите минуту.',
+  translate: 'Не получилось перевести промпт. Попробуйте ещё раз.',
+  paint: 'Модель не создала фото. Попробуйте ещё раз или измените промпт.',
+}
+const explain = (error: unknown) => errors[error instanceof Error ? error.message : ''] ?? 'Что-то пошло не так. Попробуйте ещё раз.'
+
+async function api<T>(key: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`/api/studio/${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'x-studio-key': encodeURIComponent(key), ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  const data = (await res.json().catch(() => ({}))) as { error?: string }
+  if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`)
+  return data as T
+}
+
+// Исходное фото так, как оно видно в карточке, в JPEG меньше 512×512
+async function sourceImage(product: Product) {
+  const res = await fetch(product.photo, { cache: 'reload' })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const bitmap = await createImageBitmap(await res.blob())
+  const size = 511
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const context = canvas.getContext('2d')!
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, size, size)
+  const fit = product.fit === 'contain' ? Math.min : Math.max
+  const scale = fit(size / bitmap.width, size / bitmap.height)
+  const width = bitmap.width * scale
+  const height = bitmap.height * scale
+  context.drawImage(bitmap, (size - width) / 2, (size - height) / 2, width, height)
+  return canvas.toDataURL('image/jpeg', 0.92).split(',')[1]
+}
+
+function Login({ onLogin }: { onLogin: (key: string) => void }) {
+  const [value, setValue] = useState('')
+  const [error, setError] = useState('')
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    try {
+      await api(value, `versions?product=${products[0].id}`)
+      onLogin(value)
+    } catch (e) {
+      setError(explain(e))
+    }
+  }
+
+  return (
+    <form className="mx-auto flex max-w-sm flex-col gap-4" onSubmit={submit}>
+      <p className="text-sm text-muted-foreground">Страница только для хозяина магазина.</p>
+      <div className="grid gap-2">
+        <Label htmlFor="studio-key">Пароль студии</Label>
+        <Input id="studio-key" type="password" required autoComplete="current-password" value={value} onChange={(e) => setValue(e.target.value)} />
+      </div>
+      <Button type="submit">Войти</Button>
+      {error && <Alert>{error}</Alert>}
+    </form>
+  )
+}
+
+function Workshop({ accessKey, product }: { accessKey: string; product: Product }) {
+  const current = usePublished()[product.id]
+  const [versions, setVersions] = useState<Version[]>([])
+  const [prompt, setPrompt] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    api<Version[]>(accessKey, `versions?product=${product.id}`)
+      .then(setVersions)
+      .catch((e) => setError(explain(e)))
+  }, [accessKey, product.id])
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+    } catch (e) {
+      setError(explain(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const create = (event: FormEvent) => {
+    event.preventDefault()
+    run(async () => {
+      const image = await sourceImage(product)
+      const version = await api<Version>(accessKey, 'generate', { product: product.id, prompt, image })
+      setVersions((list) => [...list, version])
+    })
+  }
+
+  const publish = (id: string | null) =>
+    run(async () => setPublished(await api<Record<string, string>>(accessKey, 'publish', { product: product.id, id })))
+
+  return (
+    <div className="flex flex-col gap-6">
+      <form className="flex flex-col gap-3" onSubmit={create}>
+        <div className="grid gap-2">
+          <Label htmlFor="studio-prompt">Что сделать с фото «{product.title}»</Label>
+          <Textarea id="studio-prompt" required maxLength={500} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Например: поставь на светлый деревянный стол, мягкий дневной свет, сам товар не меняй" />
+        </div>
+        <Button type="submit" size="lg" className="self-start" disabled={busy || !prompt.trim()}>{busy ? 'Подождите…' : 'Создать'}</Button>
+        {error && <Alert>{error}</Alert>}
+      </form>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <Card className="gap-3 overflow-hidden p-3">
+          <div className="aspect-square overflow-hidden rounded-md border bg-neutral-100">
+            <img className={cn('size-full', product.fit === 'contain' ? 'object-contain p-[6%] mix-blend-multiply' : 'object-cover')} src={product.photo} alt={`Исходное фото: ${product.title}`} />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <strong className="text-sm">Исходное фото</strong>
+            {!current && <Badge>На сайте</Badge>}
+          </div>
+          {current && <Button variant="outline" disabled={busy} onClick={() => publish(null)}>Вернуть на сайт</Button>}
+        </Card>
+
+        {[...versions].reverse().map((version, i) => (
+          <Card key={version.id} className="gap-3 overflow-hidden p-3">
+            <div className="aspect-square overflow-hidden rounded-md border bg-neutral-100">
+              <img className="size-full object-cover" src={photoUrl(version.id)} alt={`Версия ${versions.length - i}: ${version.prompt}`} />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <strong className="text-sm">Версия {versions.length - i}</strong>
+              {current === version.id && <Badge>На сайте</Badge>}
+            </div>
+            <div className="flex-1 text-sm">
+              <p>{version.prompt}</p>
+              <p className="text-muted-foreground">Перевод: {version.english}</p>
+            </div>
+            <Button asChild variant="outline">
+              <a href={photoUrl(version.id)} download={`${product.id}-${versions.length - i}.jpg`}><DownloadIcon /> Скачать</a>
+            </Button>
+            <Button disabled={busy || current === version.id} onClick={() => publish(version.id)}>Заменить на сайте</Button>
+          </Card>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function StudioPage() {
+  const [key, setKey] = useState(() => sessionStorage.getItem('studio-key') ?? '')
+  const [selected, setSelected] = useState(products[0].id)
+  const product = products.find((p) => p.id === selected)!
+
+  function login(value: string) {
+    sessionStorage.setItem('studio-key', value)
+    setKey(value)
+  }
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-6xl px-4 py-8 md:py-12">
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Фотостудия</h1>
+        {key && <Button variant="outline" size="sm" onClick={() => login('')}>Выйти</Button>}
+      </div>
+
+      {!key ? (
+        <Login onLogin={login} />
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+          <ul aria-label="Товары" className="flex gap-2 overflow-x-auto pb-2 lg:max-h-[70vh] lg:flex-col lg:overflow-y-auto">
+            {products.map((p) => (
+              <li key={p.id} className="shrink-0">
+                <Button variant={p.id === selected ? 'default' : 'outline'} aria-pressed={p.id === selected} className="h-auto w-full justify-start gap-3 py-2" onClick={() => setSelected(p.id)}>
+                  <span className="size-10 shrink-0 overflow-hidden rounded-md bg-neutral-100"><ProductPhoto product={p} /></span>
+                  {p.title}
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <Workshop key={product.id} accessKey={key} product={product} />
+        </div>
+      )}
+    </main>
+  )
+}
