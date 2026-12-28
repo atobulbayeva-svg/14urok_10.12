@@ -1,7 +1,9 @@
 // Фотостудия: хозяин магазина улучшает фото товаров. Всё, кроме показа фото, только по паролю
 import { heroes, statuePrompt } from '../src/heroes.ts'
 import { products } from '../src/products.ts'
-import { checkPhoto, fixLine, questions } from './check.ts'
+import { checkPhoto, fixLine } from './check.ts'
+import { questions, rules } from './rules.ts'
+import { improvePrompt, JUDGES, rewritePrompt, vote } from './tournament.ts'
 
 const TRANSLATOR = '@cf/google/gemma-4-26b-a4b-it'
 const PAINTER = '@cf/black-forest-labs/flux-2-klein-4b'
@@ -73,20 +75,21 @@ async function firstPrompt(env: StudioEnv, data: Record<string, unknown>, produc
   const hero = heroes.find((h) => h.id === data.hero)
   if ((data.hero && !hero) || (!prompt && !hero)) return fail('bad request', 400)
 
+  // пожелания и общие правила переводим по отдельности: правила добавляются к любому промпту
   let wishes = ''
-  if (prompt) {
-    try {
-      wishes = await translate(env.AI, prompt)
-    } catch (error) {
-      console.error('translate', error)
-      if (outOfQuota(error)) return fail('daily limit', 429)
-    }
-    if (!wishes) return fail('translate', 502)
+  let common = ''
+  try {
+    if (prompt) wishes = await translate(env.AI, prompt)
+    if (rules) common = await translate(env.AI, rules)
+  } catch (error) {
+    console.error('translate', error)
+    if (outOfQuota(error)) return fail('daily limit', 429)
   }
+  if ((prompt && !wishes) || (rules && !common)) return fail('translate', 502)
   const item = products.find((p) => p.id === product)!
   return {
     prompt: hero ? [`Скульптура: ${hero.name}`, prompt].filter(Boolean).join('. ') : prompt,
-    english: hero ? [statuePrompt(hero, item), wishes].filter(Boolean).join(' ') : wishes,
+    english: [hero && statuePrompt(hero, item), wishes, common].filter(Boolean).join(' '),
   }
 }
 
@@ -185,6 +188,47 @@ async function fix(env: StudioEnv, data: Record<string, unknown>, product: strin
   return line ? json(line) : fail('fix', 502)
 }
 
+// Исходное фото из запроса и картинка версии из хранилища в виде data URI
+async function pair(env: StudioEnv, data: Record<string, unknown>, product: string) {
+  const image = typeof data.image === 'string' ? data.image : ''
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > MAX_IMAGE_CHARS) return fail('bad request', 400)
+  const version = (await versions(env, product)).find((v) => v.id === data.id)
+  const body = version && (await env.PHOTOS.get(`photo:${version.id}`, 'arrayBuffer'))
+  if (!body) return fail('not found', 404)
+  const result = new Uint8Array(body)
+  return { version, original: `data:image/jpeg;base64,${image}`, result: `data:${mime(result)};base64,${toBase64(result)}` }
+}
+
+// Шаги турнира: переписать промпт, улучшить вариант, отдать голос
+async function duel(env: StudioEnv, step: string, data: Record<string, unknown>, product: string) {
+  const title = products.find((p) => p.id === product)!.title
+  const image = typeof data.image === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(data.image) ? `data:image/jpeg;base64,${data.image}` : ''
+  try {
+    if (step === 'rewrite') {
+      if (!image) return fail('bad request', 400)
+      const prompt = await rewritePrompt(env.AI, title, text(data.prompt, MAX_PROMPT), image)
+      return prompt ? json({ prompt }) : fail('rewrite', 502)
+    }
+    if (step === 'improve') {
+      const found = await pair(env, data, product)
+      if (found instanceof Response) return found
+      const next = await improvePrompt(env.AI, title, found.version.english, found.original, found.result)
+      return next ? json(next) : fail('fix', 502)
+    }
+    const model = JUDGES[Number(data.judge)]
+    const count = Number(data.count)
+    if (!image || !model || !Number.isInteger(count) || count < 2 || count > 10) return fail('bad request', 400)
+    const choice = await vote(env.AI, model, title, image, count)
+    return choice ? json(choice) : fail('vote', 502)
+  } catch (error) {
+    console.error(step, error)
+    if (outOfQuota(error)) return fail('daily limit', 429)
+    // 5016: модель требует принять лицензию; принимает её только человек
+    if (/5016|submit the prompt .agree/i.test(String(error))) return fail('license', 403)
+    return fail('model', 502)
+  }
+}
+
 // id === null возвращает на сайт исходное фото из каталога
 async function publish(env: StudioEnv, data: Record<string, unknown>, product: string) {
   const { id } = data
@@ -243,6 +287,11 @@ export async function studio(request: Request, env: StudioEnv) {
     // свой счётчик, чтобы цепочка из 3 попыток не упиралась в предел на создание фото
     if (env.CONSULTANT_LIMIT && !(await env.CONSULTANT_LIMIT.limit({ key: `check:${key}` })).success) return fail('too many requests', 429)
     return pathname === '/api/studio/check' ? check(env, data, product) : fix(env, data, product)
+  }
+  const step = /^\/api\/studio\/(rewrite|improve|vote)$/.exec(pathname)?.[1]
+  if (step) {
+    if (env.CONSULTANT_LIMIT && !(await env.CONSULTANT_LIMIT.limit({ key: `${step}:${key}` })).success) return fail('too many requests', 429)
+    return duel(env, step, data, product)
   }
   if (pathname === '/api/studio/publish') return publish(env, data, product)
   return new Response(null, { status: 404 })

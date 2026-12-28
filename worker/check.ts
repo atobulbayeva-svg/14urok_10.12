@@ -1,11 +1,9 @@
 // Проверка версии фото: модель сравнивает исходное фото с новой картинкой и отвечает на вопросы хозяина
-import questionsFile from '../check-questions.txt?raw'
+import { questions, rules } from './rules.ts'
 
 const CHECKER = '@cf/google/gemma-4-26b-a4b-it'
 
 export type CheckAnswer = { question: string; answer: 'да' | 'нет'; reason: string }
-
-export const questions = questionsFile.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'))
 
 const picture = (url: string) => ({ type: 'image_url', image_url: { url } })
 
@@ -40,7 +38,7 @@ export async function checkPhoto(ai: Ai, product: string, prompt: string, origin
           picture(original),
           { type: 'text', text: 'Новая картинка:' },
           picture(result),
-          { type: 'text', text: `Промпт, по которому сделана новая картинка: ${prompt}` },
+          { type: 'text', text: `Промпт, по которому сделана новая картинка: ${prompt}\nОбщие правила для любого товара: ${rules}` },
           { type: 'text', text: `Вопросы:\n${questions.map((q, i) => `${i + 1}. ${q}`).join('\n')}` },
         ],
       },
