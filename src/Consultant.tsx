@@ -16,6 +16,22 @@ type Item = { id: string; quantity: number }
 // сервер всё равно оставит только последние 10 сообщений
 const HISTORY_TURNS = 5
 
+// переписка переживает перезагрузку страницы и стирается вместе со вкладкой
+const STORAGE_KEY = 'conversation'
+
+function loadTurns(): Turn[] {
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '[]')
+    if (!Array.isArray(saved)) return []
+    return (saved as Turn[])
+      .filter((turn) => typeof turn?.question === 'string' && typeof turn.answer === 'string' && Array.isArray(turn.calls) && !!turn.draftState)
+      // ответ на отправку заказа потерян: повторно отправлять нельзя
+      .map((turn) => (turn.draftState.step === 'sending' ? { ...turn, draftState: { step: 'unknown' } } : turn))
+  } catch {
+    return []
+  }
+}
+
 // в истории остаются названия и количество из черновика, цены модель каждый раз берёт из функций
 const history = (turns: Turn[]) =>
   turns.slice(-HISTORY_TURNS).flatMap((turn) => [
@@ -24,13 +40,21 @@ const history = (turns: Turn[]) =>
   ])
 
 export function useConversation() {
-  const [turns, setTurns] = useState<Turn[]>([])
+  const [turns, setTurns] = useState<Turn[]>(loadTurns)
   // вопрос, на который ещё нет ответа
   const [pending, setPending] = useState('')
   const [failed, setFailed] = useState('')
-  const lastId = useRef(0)
+  const lastId = useRef(Math.max(0, ...turns.map((turn) => turn.id)))
   // растёт по «Новый разговор»: опоздавший ответ из старого разговора отбрасываем
   const conversation = useRef(0)
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(turns))
+    } catch {
+      // разговор работает и без сохранения
+    }
+  }, [turns])
 
   async function ask(question: string) {
     const current = conversation.current
@@ -76,7 +100,8 @@ export function Consultant({ conversation, onAdd }: { conversation: ReturnType<t
   const { turns, pending, failed, ask, update, reset } = conversation
   const [question, setQuestion] = useState('')
   const end = useRef<HTMLDivElement>(null)
-  const lastDraft = turns.findLast((turn) => turn.draft)?.id
+  // новая попытка черновика, даже неудачная, отменяет прежний: покупатель уже просит другое
+  const lastDraft = turns.findLast((turn) => turn.draft || turn.calls.some((call) => call.name === 'prepare_order'))?.id
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'nearest' })

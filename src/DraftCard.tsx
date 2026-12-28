@@ -5,7 +5,7 @@ import type { Draft } from './consultant-types.ts'
 
 const money = (value: number) => `${value.toLocaleString('ru-RU')} ₸`
 
-export type DraftState = { step: 'draft' | 'sending' | 'cancelled' | 'failed' } | { step: 'accepted'; number: string; total: number }
+export type DraftState = { step: 'draft' | 'sending' | 'cancelled' | 'failed' | 'unknown' } | { step: 'accepted'; number: string; total: number }
 
 // Состояние хранится снаружи: после закрытия окна подтверждённый заказ не должен снова стать черновиком
 export function DraftCard({ draft, state, replaced, onState: setState }: { draft: Draft; state: DraftState; replaced: boolean; onState: (state: DraftState) => void }) {
@@ -34,11 +34,19 @@ export function DraftCard({ draft, state, replaced, onState: setState }: { draft
     )
   }
 
+  if (state.step === 'unknown') {
+    return (
+      <Card>
+        <CardContent className="text-sm text-muted-foreground">Страница перезагрузилась во время отправки. Дошёл ли заказ, неизвестно: уточните в WhatsApp.</CardContent>
+      </Card>
+    )
+  }
+
   // после «лучше три» старый черновик подтвердить уже нельзя
   if (replaced && (state.step === 'draft' || state.step === 'failed')) {
     return (
       <Card>
-        <CardContent className="text-sm text-muted-foreground">Черновик заменён новым.</CardContent>
+        <CardContent className="text-sm text-muted-foreground">Черновик больше не действует: вы изменили заказ.</CardContent>
       </Card>
     )
   }
