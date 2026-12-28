@@ -15,21 +15,30 @@ export const heroes: Hero[] = [
   { id: 'aldar', name: 'Алдар-Косе', group: 'Литературные герои', look: 'Aldar Kose, a cheerful beardless trickster from Kazakh folk tales, with a sly smile and a felt hat' },
 ]
 
-// как именно товар оказывается на скульптуре
+// Мы продаём товар: он крупный, на переднем плане и не сливается со скульптурой.
+// Светлые товары снимаем на тёмном камне, остальные на белом мраморе
+const light = ['tshirt', 'mug', 'notebook', 'powerbank', 'speaker', 'charger', 'bag', 'trucker']
+
+// как именно товар оказывается на скульптуре и каким планом снят
 function placement(product: Product) {
-  if (product.category === 'Одежда') return 'is wearing'
-  if (product.id === 'taqiya') return 'is wearing on the head'
-  if (product.id === 'headphones') return 'wears around the neck'
-  if (product.category === 'Аксессуары') return 'wears over the shoulder'
-  if (product.id === 'band') return 'wears on the raised wrist'
-  // крупные и настольные вещи не держат на весу, они стоят рядом
-  if (['togyz', 'speaker', 'charger'].includes(product.id)) return 'sits next to a low stone pedestal, close beside the hand, on which stands'
-  return 'holds in the hands, in front of the chest,'
+  if (product.id === 'taqiya') return 'wears it on the head: a round soft skullcap without any visor. Close-up of the head, the cap fills the upper half of the frame'
+  if (['cap', 'snapback', 'trucker'].includes(product.id)) return 'wears it on the head instead of any other hat. Close-up of head and shoulders, the cap is large in the frame'
+  if (product.category === 'Одежда') return 'wears it. Front view of the torso, the whole garment with its sleeves fills most of the frame'
+  if (product.id === 'headphones') return 'wears them around the neck. Close-up, the headphones fill the centre of the frame'
+  if (product.category === 'Аксессуары') return 'wears it over the shoulder. The bag is in front, turned to the camera, and fills half of the frame'
+  if (product.id === 'band') return 'wears it on the wrist, the hand raised close to the camera so that the band is very large in the foreground'
+  if (['togyz', 'speaker'].includes(product.id)) return 'is behind a table. The product stands on the table in the foreground, very close to the camera, and fills the lower two thirds of the frame'
+  return 'holds it out towards the camera in the foreground, so the product is large and fills about half of the frame'
 }
 
-export const statuePrompt = (hero: Hero, product: Product) =>
-  `A photorealistic white marble sculpture of ${hero.look}. The sculpture ${placement(product)} the real product shown in image 0. ` +
-  'The product is not a sculpture and is never made of marble: it keeps the exact shape, real colours and material from image 0 and stands out clearly against the white marble. ' +
-  'It is large, sharp, fully visible and the clear focus. ' +
-  'Modern sunglasses on the sculpture, contemporary streetwear styling, respectful and dignified pose. ' +
-  'Waist-up composition, soft daylight from the side, plain muted sage-grey studio background. No text, no brand logos.'
+export function statuePrompt(hero: Hero, product: Product) {
+  const stone = light.includes(product.id) ? 'dark charcoal basalt' : 'white marble'
+  const background = light.includes(product.id) ? 'deep dark graphite' : 'muted sage-grey'
+  return (
+    'Commercial product photograph for an online shop. The main subject is the real product from image 0: keep its exact shape, real colours and material, ' +
+    'it is never made of stone, it is large, sharp, brightly lit, completely inside the frame and clearly separated from everything around it. ' +
+    `Behind it as a supporting element is a ${stone} sculpture of ${hero.look}, wearing modern sunglasses, slightly softer in focus. ` +
+    `The sculpture ${placement(product)}. ` +
+    `Plain ${background} studio background, soft side light. No text, no brand logos.`
+  )
+}
