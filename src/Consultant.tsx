@@ -47,7 +47,7 @@ export function useConversation() {
   // набранный, но не отправленный текст: не пропадает, если закрыть окно
   const [question, setQuestion] = useState('')
   const lastId = useRef(Math.max(0, ...turns.map((turn) => turn.id)))
-  // растёт по «Новый разговор»: опоздавший ответ из старого разговора отбрасываем
+  // растёт по «Сбросить»: опоздавший ответ из старого разговора отбрасываем
   const conversation = useRef(0)
 
   useEffect(() => {
@@ -104,7 +104,7 @@ export function useConversation() {
 
 export function Consultant({ conversation, onAdd }: { conversation: ReturnType<typeof useConversation>; onAdd: (items: Item[]) => void }) {
   const { turns, pending, failed, question, setQuestion, started, ask, update, reset } = conversation
-  // «Новый разговор» стирает переписку, поэтому сначала переспрашиваем
+  // «Сбросить» стирает переписку, поэтому сначала переспрашиваем
   const [confirming, setConfirming] = useState(false)
   const end = useRef<HTMLDivElement>(null)
   // новая попытка черновика, даже неудачная, отменяет прежний: покупатель уже просит другое
@@ -125,31 +125,6 @@ export function Consultant({ conversation, onAdd }: { conversation: ReturnType<t
 
   return (
     <div className="flex flex-col gap-4">
-      {started &&
-        (confirming ? (
-          <div role="group" aria-label="Начать новый разговор?" className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
-            <p>Переписка и черновик удалятся. Начать заново?</p>
-            <div className="flex gap-2">
-              <Button
-                className="flex-1"
-                onClick={() => {
-                  reset()
-                  setConfirming(false)
-                }}
-              >
-                Да, начать заново
-              </Button>
-              <Button className="flex-1" variant="outline" onClick={() => setConfirming(false)}>
-                Отмена
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <Button variant="outline" className="self-start" onClick={() => setConfirming(true)}>
-            Новый разговор
-          </Button>
-        ))}
-
       <div aria-live="polite" className="flex flex-col gap-4">
         {turns.map((turn) => {
           // посчитанный заказ можно одним нажатием положить в корзину
@@ -203,8 +178,39 @@ export function Consultant({ conversation, onAdd }: { conversation: ReturnType<t
         })}
         {pending && <p className="self-end rounded-lg bg-muted px-3 py-2 text-sm break-words whitespace-pre-wrap">{pending}</p>}
         {failed && <Alert>{failed}</Alert>}
-        <div ref={end} />
       </div>
+
+      {/* внизу, рядом с полем: здесь их видно после любого ответа */}
+      {started &&
+        (confirming ? (
+          <div role="group" aria-label="Сбросить переписку?" className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
+            <p>Переписка и черновик удалятся. Сбросить?</p>
+            <div className="flex gap-2">
+              <Button
+                className="flex-1"
+                onClick={() => {
+                  reset()
+                  setConfirming(false)
+                }}
+              >
+                Да, сбросить
+              </Button>
+              <Button className="flex-1" variant="outline" onClick={() => setConfirming(false)}>
+                Отмена
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <Button className="flex-1" onClick={() => document.getElementById('question')?.focus()}>
+              Продолжить диалог
+            </Button>
+            <Button className="flex-1" variant="outline" onClick={() => setConfirming(true)}>
+              Сбросить
+            </Button>
+          </div>
+        ))}
+      <div ref={end} />
 
       <form className="flex flex-col gap-2" onSubmit={submit}>
         <Label htmlFor="question">Ваш вопрос</Label>
