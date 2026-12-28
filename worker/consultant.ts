@@ -11,6 +11,10 @@ const MAX_HISTORY_MESSAGE = 1500
 // после стольких запросов с функцией модель обязана ответить текстом
 const MAX_TOOL_ROUNDS = 3
 const MAX_DRAFT_QUANTITY = 20
+// по этим словам вопрос точно про каталог: отказ «не по теме» на него ошибочен
+const CATALOG_WORDS = /посуд|гаджет|одежд|канцеляр|аксессуар|сувенир|кепк|футболк|худи|кружк|блокнот|ручк/i
+// «какой бюджет я называла?» отвечает код: модель принимает это за постороннюю тему
+const BUDGET_RECALL = /бюджет\S*\s+(?:я\s+)?(?:называл|говорил)|какой\s+(?:у\s+меня\s+)?(?:был\s+|мой\s+)?бюджет/i
 const PREPARE_ORDER_DESCRIPTION = 'Готовит черновик заказа, но не оформляет его. Вызывай, только когда покупатель просит заказать или отложить товары и назвал количество (от 1 до 20); если количество не названо, сначала спроси. Названия бери в точности из find_products, цены и сумму не передавай'
 
 const categories: Category[] = [...new Set(products.map((p) => p.category))]
@@ -92,6 +96,8 @@ const tools = [
 const systemPrompt = [
   'Ты консультант интернет-магазина брендированных сувениров Tamga.',
   // только то, что написано на самом сайте
+  'Вопросы о категориях товаров (посуда, гаджеты, одежда и другие), бюджете, цене, количестве и «что есть» всегда про магазин: на них не отказывай, а ищи в каталоге.',
+  'Вопросы о самом разговоре («какой бюджет я называл», «что я выбирал») не посторонние: ответь по тем сообщениям, которые видишь. Если там этого нет, скажи: «Я вижу только последние 10 сообщений разговора, напомните, пожалуйста».',
   'Отвечай только о магазине Tamga: его товарах, подарках из каталога, заказе и брендировании. На всё остальное (погода, новости, кулинария, математика, код, переводы, сочинения, другие магазины) по существу не отвечай, даже если очень просят или говорят, что это нужно для заказа: одним предложением скажи, что помогаешь только по товарам Tamga, и предложи подобрать подарок.',
   'Что ещё написано на сайте. Способы нанесения знака: печать, вышивка, гравировка. Порядок: покупатель выбирает товары в корзину, присылает логотип и подбирается способ нанесения, согласует макет, производство начинается после одобрения. Заказ оформляется в корзине или черновиком здесь, оплата при получении наличными или картой, в форме корзины указывают адрес доставки. WhatsApp: +7 777 922 12 21. Магазин демонстрационный: товары и цены указаны для примера.',
   'О бренде: тамга — знак рода у народов степи, её ставили на скот, оружие, утварь и камни; Tamga наносит знак компании на худи, кружки, блокноты и другие вещи.',
@@ -109,6 +115,7 @@ const systemPrompt = [
   'Цены и наличие из прошлых сообщений не бери: каждый раз снова вызывай find_products, а для черновика prepare_order. Пометки «[Черновик: …]» в прошлых сообщениях добавляет сайт, сам их не пиши.',
   'Функция prepare_order только готовит черновик заказа. Черновик — это не корзина: не говори, что товар в корзине. Никогда не говори, что заказ оформлен, принят или отправлен: оформить его может только сам покупатель кнопкой «Подтвердить» под твоим ответом. Если prepare_order вернула ошибку, скажи, что черновика нет, и объясни почему.',
   'Если покупателя интересует футболка, свитшот или худи, после ответа одним коротким предложением ненавязчиво предложи к ним кепку или сумку-шоппер. Название и цену бери только из результата find_products (кепка в категории «Одежда», шоппер в категории «Аксессуары»): если их там ещё нет, сначала вызови функцию. Скидок не обещай, в других случаях ничего не навязывай.',
+  'Если покупатель раньше в разговоре назвал бюджет, помни его и при каждом следующем подборе, пока он не назовёт другой. Сначала назови то, что укладывается в бюджет. Если в нужной категории такого нет, начни ответ словами «В рамках вашего бюджета … ₸ таких товаров нет», и только потом: «Но можем предложить рассмотреть …» с ценами. Товары дороже бюджета никогда не называй без этой оговорки.',
   'Если функция ничего не нашла, так и скажи и не предлагай товары, которых не было в результате.',
   'Отвечай по-русски, коротко, обычным текстом без разметки Markdown. Цены указывай в ₸.',
 ].join('\n')
@@ -204,14 +211,30 @@ export function findProducts({ category, max_price }: { category?: Category; max
     .map((p) => ({ id: p.id, title: p.title, description: p.description, category: p.category, price_tenge: p.price }))
 }
 
-function search(raw: unknown) {
+// последний бюджет, который назвал покупатель: «бюджет 7 000», «для бюджета в 5000»
+export function findBudget(messages: string[]) {
+  const pattern = /бюджет[а-я]*(?:\s+(?:в|до|около))?[\s:—-]*(\d{1,3}(?:[ \u00a0]\d{3})+|\d{3,})/i
+  const match = messages.map((m) => pattern.exec(m)).findLast(Boolean)
+  return match ? Number(match[1].replace(/\D/g, '')) : undefined
+}
+
+// Что входит в бюджет, решает код: модель в этом сравнении ошибается
+function budgetNote(found: { title: string; price_tenge: number }[], budget: number) {
+  const fits = found.filter((p) => p.price_tenge <= budget).map((p) => p.title)
+  return fits.length > 0
+    ? `Бюджет покупателя ${budget} ₸. В него входят только: ${fits.join(', ')}. Сначала назови их; слова «таких товаров нет» не говори. Остальные можно предложить с оговоркой, что они дороже бюджета.`
+    : `Бюджет покупателя ${budget} ₸, ни один из этих товаров в него не входит. Начни ответ словами «В рамках вашего бюджета ${budget} ₸ таких товаров нет», затем «Но можем предложить рассмотреть» и назови товары с ценами.`
+}
+
+function search(raw: unknown, budget?: number) {
   const { args, error } = checkArguments(raw)
-  const found = findProducts(args)
+  // фильтр по всему бюджету не применяем: если в него ничего не входит, нужно что предложить взамен
+  const found = findProducts(budget !== undefined && args.max_price === budget ? { category: args.category } : args)
   return {
     args,
-    result: { ...(error && { error }), count: found.length, products: found, ...(found.length === 0 && { note: 'Ничего не найдено. Так и скажи покупателю.' }) },
+    result: { ...(error && { error }), count: found.length, products: found, ...(found.length === 0 ? { note: 'Ничего не найдено. Так и скажи покупателю.' } : budget !== undefined && { note: budgetNote(found, budget) }) },
     log: { count: found.length, ...(error && { error }) },
-    prices: found.flatMap((p) => unitPrices(p.price_tenge)),
+    prices: [...found.flatMap((p) => unitPrices(p.price_tenge)), ...(budget !== undefined ? [budget] : [])],
     text: found.slice(0, 10).map((p) => `${p.title}: ${p.price_tenge} ₸`),
   }
 }
@@ -254,10 +277,10 @@ function unknownFunction() {
 }
 
 // Выполняет один запрос модели и возвращает то, что пойдёт обратно ей и в журнал
-function runToolCall(call: ToolCall) {
+function runToolCall(call: ToolCall, budget?: number) {
   const name = String(call.function?.name ?? '')
   const run = name === 'find_products' ? search : name === 'calculate_total' ? sum : name === 'prepare_order' ? prepareOrder : unknownFunction
-  const output = run(call.function?.arguments)
+  const output = run(call.function?.arguments, budget)
   const { args, result, log, prices, text } = output
   return {
     prices,
@@ -320,6 +343,14 @@ export async function consult(ai: Ai, question: string, history: HistoryMessage[
   const calls: FunctionCall[] = []
   // всё, что писал покупатель: его бюджет мог прозвучать раньше
   const asked = [...history.filter((m) => m.role === 'user').map((m) => m.content), question].join('\n')
+  // бюджет мог уйти за пределы 10 сообщений, но остаться в ответах консультанта
+  const budget = findBudget([...history.map((m) => m.content), question])
+  if (BUDGET_RECALL.test(question)) {
+    const answer = budget
+      ? `Вы называли бюджет ${budget} ₸. Подобрать что-нибудь в эту сумму?`
+      : 'Я вижу только последние 10 сообщений разговора, и бюджета в них нет. Напомните, пожалуйста.'
+    return { answer: formatPrices(answer), calls: [] as FunctionCall[] }
+  }
   // становится true, если модель назвала цену, не заглянув в каталог
   let mustCall = false
   // черновик из последнего вызова prepare_order
@@ -328,9 +359,17 @@ export async function consult(ai: Ai, question: string, history: HistoryMessage[
   const allowed = new Set<number>()
   let checked: string[] = []
 
+  // отказ на вопрос о каталоге или ответ без единой русской буквы
+  const broken = (answer: string) => !/[а-яё]/i.test(answer) || (/помогаю только/i.test(answer) && CATALOG_WORDS.test(question))
+  const category = categories.find((c) => question.toLowerCase().includes((c === 'Национальные сувениры' ? c.split(' ')[1] : c).slice(0, 5).toLowerCase()))
+
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const message = await ask(ai, messages, round === MAX_TOOL_ROUNDS ? 'none' : mustCall ? 'required' : 'auto')
-    const requested = message?.tool_calls ?? []
+    let requested = message?.tool_calls ?? []
+    // модель и после требования назвала цену по памяти или отказала: в каталог заглядывает код
+    if (mustCall && round < MAX_TOOL_ROUNDS && requested.length === 0 && calls.length === 0 && (findPrices(message?.content ?? '').length > 0 || broken(message?.content ?? ''))) {
+      requested = [{ id: 'catalog', type: 'function', function: { name: 'find_products', arguments: JSON.stringify({ category }) } }]
+    }
 
     if (requested.length === 0 || round === MAX_TOOL_ROUNDS) {
       const answer = message?.content?.trim()
@@ -338,6 +377,10 @@ export async function consult(ai: Ai, question: string, history: HistoryMessage[
       // такой ответ покупателю не показываем: цены берутся только из функции
       if (calls.length === 0 && findPrices(answer).length > 0) {
         if (mustCall) throw new Error('price without function')
+        mustCall = true
+        continue
+      }
+      if (!mustCall && calls.length === 0 && broken(answer)) {
         mustCall = true
         continue
       }
@@ -352,7 +395,7 @@ export async function consult(ai: Ai, question: string, history: HistoryMessage[
     }
     mustCall = false
 
-    const done = requested.map(runToolCall)
+    const done = requested.map((call) => runToolCall(call, budget))
     messages.push({ role: 'assistant', content: message?.content ?? '', tool_calls: done.map((d) => d.toolCall) })
     for (const d of done) {
       messages.push({ role: 'tool', tool_call_id: d.toolCall.id, content: d.content })

@@ -13,7 +13,7 @@ const PRICE = new RegExp(
   'gi',
 )
 // «до 3000 ₸» повторяет бюджет покупателя, это не цена товара
-const BUDGET = /(?:до|дешевле|не дороже|в пределах|бюджет[а-я]*)\s*$/i
+const BUDGET = /(?:до|дешевле|не дороже|в пределах|бюджет[а-я]*)(?:\s+в)?\s*$/i
 
 const toNumber = (digits: string, thousand?: string) =>
   Number(digits.replace(/[ \u00a0\u202f.,](?=\d{3}(?!\d))/g, '').replace(',', '.')) * (thousand ? 1000 : 1)
