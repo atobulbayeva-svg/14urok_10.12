@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card.tsx'
 import { Label } from '@/components/ui/label.tsx'
 import { Textarea } from '@/components/ui/textarea.tsx'
 import type { Draft, FunctionCall } from './consultant-types.ts'
-import { DraftCard, type DraftState } from './DraftCard.tsx'
+import { DraftCard, noContacts, type DraftState } from './DraftCard.tsx'
 
 type Reply = { answer: string; calls: FunctionCall[]; draft?: Draft }
 
@@ -46,6 +46,8 @@ export function useConversation() {
   const [failed, setFailed] = useState('')
   // набранный, но не отправленный текст: не пропадает, если закрыть окно
   const [question, setQuestion] = useState('')
+  // имя и телефон держим только в памяти страницы: в сохранённую переписку и к модели они не попадают
+  const [contacts, setContacts] = useState(noContacts)
   const lastId = useRef(Math.max(0, ...turns.map((turn) => turn.id)))
   // растёт по «Сбросить»: опоздавший ответ из старого разговора отбрасываем
   const conversation = useRef(0)
@@ -94,16 +96,17 @@ export function useConversation() {
     setPending('')
     setFailed('')
     setQuestion('')
+    setContacts(noContacts)
   }
 
   // есть к чему вернуться: тогда кнопка в шапке зовёт продолжить
   const started = turns.length > 0 || !!pending
 
-  return { turns, pending, failed, question, setQuestion, started, ask, update, reset }
+  return { turns, pending, failed, question, setQuestion, contacts, setContacts, started, ask, update, reset }
 }
 
 export function Consultant({ conversation, onAdd }: { conversation: ReturnType<typeof useConversation>; onAdd: (items: Item[]) => void }) {
-  const { turns, pending, failed, question, setQuestion, started, ask, update, reset } = conversation
+  const { turns, pending, failed, question, setQuestion, contacts, setContacts, started, ask, update, reset } = conversation
   // «Сбросить» стирает переписку, поэтому сначала переспрашиваем
   const [confirming, setConfirming] = useState(false)
   const end = useRef<HTMLDivElement>(null)
@@ -135,7 +138,7 @@ export function Consultant({ conversation, onAdd }: { conversation: ReturnType<t
               <Card>
                 <CardContent className="text-sm break-words whitespace-pre-wrap">{turn.answer}</CardContent>
               </Card>
-              {turn.draft && <DraftCard draft={turn.draft} state={turn.draftState} replaced={turn.id !== lastDraft} onState={(draftState) => update(turn.id, { draftState })} />}
+              {turn.draft && <DraftCard draft={turn.draft} state={turn.draftState} replaced={turn.id !== lastDraft} contacts={contacts} onContacts={setContacts} onState={(draftState) => update(turn.id, { draftState })} />}
               {order && !turn.draft && (
                 <Button
                   variant="outline"

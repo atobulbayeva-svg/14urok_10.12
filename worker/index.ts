@@ -82,12 +82,18 @@ async function confirm(request: Request, env: Env) {
 
   const raw = await request.text()
   if (raw.length > 10_000) return json({ error: 'too large' }, 413)
-  let items: unknown
+  let data: Record<string, unknown>
   try {
-    items = (Object(JSON.parse(raw)) as Record<string, unknown>).items
+    data = Object(JSON.parse(raw)) as Record<string, unknown>
   } catch {
     return json({ error: 'bad request' }, 400)
   }
+  const { items } = data
+
+  // без имени и телефона с покупателем не связаться
+  const name = text(data.name, 100)
+  const phone = text(data.phone, 40)
+  if (!name || phone.replace(/\D/g, '').length < 10) return json({ error: 'contacts' }, 400)
 
   // товары проверяем и сумму считаем заново, цены из запроса не читаем
   const { draft, error } = buildDraft(items)
@@ -100,7 +106,11 @@ async function confirm(request: Request, env: Env) {
     ...draft.items.map((line) => `• ${line.title} × ${line.quantity} = ${money(line.sum)}`),
     `Итого: ${money(draft.total)}`,
     '',
-    'Имя и телефон консультант не спрашивает.',
+    '',
+    `Имя: ${name}`,
+    `Компания: ${text(data.company, 150) || '—'}`,
+    `Телефон: ${phone}`,
+    `Комментарий: ${text(data.comment, 1000) || '—'}`,
   ].join('\n')
 
   // «Заказ принят» только если сообщение дошло
