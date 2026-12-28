@@ -50,7 +50,7 @@ export const products: Product[] = [
   { id: 'snapback', title: 'Кепка-снепбэк', description: 'Прямой козырёк, объёмная вышивка', category: 'Одежда', price: 3900, photo: unsplash('1737666636073-f15d9762cf83') },
   { id: 'trucker', title: 'Кепка-тракер', description: 'Сетка сзади, печать или нашивка спереди', category: 'Одежда', price: 3400, photo: unsplash('1678721938524-1a3ee398de2a') },
   { id: 'mug', title: 'Керамическая кружка', description: '330 мл, стойкая печать', category: 'Посуда', price: 2500, photo: unsplash('1650959858546-d09833d5317b') },
-  { id: 'bottle', title: 'Термобутылка', description: '500 мл, гравировка логотипа', category: 'Посуда', price: 6800, photo: unsplash('1797679564615-f55d07890bd2') },
+  { id: 'bottle', title: 'Термобутылка', description: '500 мл, гравировка логотипа', category: 'Посуда', price: 6800, photo: 'https://images.unsplash.com/photo-1602143407151-7111542de6e8?w=700&h=700&fit=fill&fill=blur&q=75&auto=format' },
   { id: 'notebook', title: 'Блокнот', description: 'Плотная бумага, тиснение на обложке', category: 'Канцелярия', price: 2900, photo: unsplash('1760720962384-e470ee773c1f') },
   { id: 'pen', title: 'Металлическая ручка', description: 'Лазерная гравировка', category: 'Канцелярия', price: 900, photo: unsplash('1546493918-8bcb44f37c8e') },
   { id: 'headphones', title: 'Беспроводные наушники', description: 'Печать логотипа на чашах', category: 'Гаджеты', price: 19900, photo: unsplash('1618366712010-f4ae9c647dcb') },
