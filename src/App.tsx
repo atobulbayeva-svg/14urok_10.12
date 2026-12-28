@@ -241,14 +241,14 @@ function App() {
           <div className="flex flex-col gap-2 md:flex-row md:justify-between">
             <strong className="tracking-[0.2em]">TAMGA</strong>
             <a className="hover:underline" href={WHATSAPP_URL} target="_blank" rel="noreferrer">WhatsApp: {ORDER_PHONE}</a>
-            <span>Демонстрационный магазин: товары и цены указаны для примера.</span>
+            <span>Демонстрационный магазин: товары и цены указаны для примера. Фото обработаны ИИ.</span>
             <a className="hover:underline" href="/studio" onClick={(e) => go(e, '/studio')}>Фотостудия</a>
           </div>
           <Accordion type="single" collapsible>
             <AccordionItem value="credits">
               <AccordionTrigger>Источники фото</AccordionTrigger>
               <AccordionContent>
-                <p className="mb-2">Фото иллюстративные: Unsplash и Wikimedia Commons, кадрированы.</p>
+                <p className="mb-2">Фото иллюстративные. Основа: снимки Unsplash и Wikimedia Commons, кадрированы и изменены с помощью ИИ. Изменённые версии снимков CC BY-SA доступны по той же лицензии.</p>
                 <ul className="list-disc pl-5 [&_a]:underline">
                   {products.filter((p) => p.credit).map((p) => (
                     <li key={p.id}>
