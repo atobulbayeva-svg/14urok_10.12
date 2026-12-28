@@ -1,4 +1,5 @@
 // Фотостудия: хозяин магазина улучшает фото товаров. Всё, кроме показа фото, только по паролю
+import { heroes, statuePrompt } from '../src/heroes.ts'
 import { products } from '../src/products.ts'
 
 const TRANSLATOR = '@cf/google/gemma-4-26b-a4b-it'
@@ -62,7 +63,10 @@ async function paint(ai: Ai, prompt: string, image: Uint8Array) {
 async function generate(env: StudioEnv, data: Record<string, unknown>, product: string) {
   const prompt = typeof data.prompt === 'string' ? data.prompt.trim().slice(0, MAX_PROMPT) : ''
   const image = typeof data.image === 'string' ? data.image : ''
-  if (!prompt || !image || image.length > MAX_IMAGE_CHARS) return fail('bad request', 400)
+  // в стиле «Скульптура» промпт составляет код, свои пожелания писать необязательно
+  const hero = heroes.find((h) => h.id === data.hero)
+  if (data.hero && !hero) return fail('bad request', 400)
+  if ((!prompt && !hero) || !image || image.length > MAX_IMAGE_CHARS) return fail('bad request', 400)
   let source: Uint8Array
   try {
     source = fromBase64(image)
@@ -70,13 +74,17 @@ async function generate(env: StudioEnv, data: Record<string, unknown>, product: 
     return fail('bad request', 400)
   }
 
-  let english = ''
-  try {
-    english = await translate(env.AI, prompt)
-  } catch (error) {
-    console.error('translate', error)
+  let wishes = ''
+  if (prompt) {
+    try {
+      wishes = await translate(env.AI, prompt)
+    } catch (error) {
+      console.error('translate', error)
+    }
+    if (!wishes) return fail('translate', 502)
   }
-  if (!english) return fail('translate', 502)
+  const item = products.find((p) => p.id === product)!
+  const english = hero ? [statuePrompt(hero, item), wishes].filter(Boolean).join(' ') : wishes
 
   let result: Uint8Array | null = null
   try {
@@ -86,7 +94,8 @@ async function generate(env: StudioEnv, data: Record<string, unknown>, product: 
   }
   if (!result) return json({ error: 'paint', english }, 502)
 
-  const version: Version = { id: crypto.randomUUID(), prompt, english, created: Date.now() }
+  const label = hero ? [`Скульптура: ${hero.name}`, prompt].filter(Boolean).join('. ') : prompt
+  const version: Version = { id: crypto.randomUUID(), prompt: label, english, created: Date.now() }
   await env.PHOTOS.put(`photo:${version.id}`, result as BufferSource)
   const all = [...(await versions(env, product)), version]
   // старые версии удаляем, но не ту, что стоит на сайте

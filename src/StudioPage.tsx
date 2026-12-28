@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input.tsx'
 import { Label } from '@/components/ui/label.tsx'
 import { Textarea } from '@/components/ui/textarea.tsx'
 import { cn } from '@/lib/utils.ts'
+import { heroes } from './heroes.ts'
 import { photoUrl, setPublished, usePublished } from './photos.ts'
 import { ProductPhoto } from './ProductPhoto.tsx'
 import { products, type Product } from './products.ts'
@@ -89,6 +90,7 @@ function Workshop({ accessKey, product }: { accessKey: string; product: Product 
   const current = usePublished()[product.id]
   const [versions, setVersions] = useState<Version[]>([])
   const [prompt, setPrompt] = useState('')
+  const [hero, setHero] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   // что только что сделали с фото на сайте
@@ -117,7 +119,7 @@ function Workshop({ accessKey, product }: { accessKey: string; product: Product 
     event.preventDefault()
     run(async () => {
       const image = await sourceImage(product)
-      const version = await api<Version>(accessKey, 'generate', { product: product.id, prompt, image })
+      const version = await api<Version>(accessKey, 'generate', { product: product.id, prompt, hero, image })
       setVersions((list) => [...list, version])
     })
   }
@@ -134,10 +136,21 @@ function Workshop({ accessKey, product }: { accessKey: string; product: Product 
     <div className="flex flex-col gap-6">
       <form className="flex flex-col gap-3" onSubmit={create}>
         <div className="grid gap-2">
-          <Label htmlFor="studio-prompt">Что сделать с фото «{product.title}»</Label>
-          <Textarea id="studio-prompt" required maxLength={500} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Например: поставь на светлый деревянный стол, мягкий дневной свет, сам товар не меняй" />
+          <Label htmlFor="studio-hero">Общий стиль «Скульптура»</Label>
+          <select id="studio-hero" className="h-9 max-w-sm rounded-md border bg-background px-3 text-sm" value={hero} onChange={(e) => setHero(e.target.value)}>
+            <option value="">Без стиля, только мой промпт</option>
+            {['Поэты', 'Бии', 'Литературные герои'].map((group) => (
+              <optgroup key={group} label={group}>
+                {heroes.filter((h) => h.group === group).map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+              </optgroup>
+            ))}
+          </select>
         </div>
-        <Button type="submit" size="lg" className="self-start" disabled={busy || !prompt.trim()}>{busy ? 'Подождите…' : 'Создать'}</Button>
+        <div className="grid gap-2">
+          <Label htmlFor="studio-prompt">{hero ? 'Дополнительные пожелания (необязательно)' : `Что сделать с фото «${product.title}»`}</Label>
+          <Textarea id="studio-prompt" required={!hero} maxLength={500} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Например: поставь на светлый деревянный стол, мягкий дневной свет, сам товар не меняй" />
+        </div>
+        <Button type="submit" size="lg" className="self-start" disabled={busy || (!hero && !prompt.trim())}>{busy ? 'Подождите…' : 'Создать'}</Button>
         {error && <Alert>{error}</Alert>}
       </form>
 
