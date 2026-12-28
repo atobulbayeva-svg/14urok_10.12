@@ -1,4 +1,4 @@
-import { DownloadIcon } from 'lucide-react'
+import { CheckIcon, DownloadIcon } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Alert } from '@/components/ui/alert.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
@@ -81,12 +81,18 @@ function Login({ onLogin }: { onLogin: (key: string) => void }) {
   )
 }
 
+const PublishedBadge = () => (
+  <Badge className="bg-green-700 text-white"><CheckIcon /> Опубликовано</Badge>
+)
+
 function Workshop({ accessKey, product }: { accessKey: string; product: Product }) {
   const current = usePublished()[product.id]
   const [versions, setVersions] = useState<Version[]>([])
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // что только что сделали с фото на сайте
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
     api<Version[]>(accessKey, `versions?product=${product.id}`)
@@ -97,6 +103,7 @@ function Workshop({ accessKey, product }: { accessKey: string; product: Product 
   async function run(action: () => Promise<void>) {
     setBusy(true)
     setError('')
+    setNotice('')
     try {
       await action()
     } catch (e) {
@@ -115,8 +122,13 @@ function Workshop({ accessKey, product }: { accessKey: string; product: Product 
     })
   }
 
-  const publish = (id: string | null) =>
-    run(async () => setPublished(await api<Record<string, string>>(accessKey, 'publish', { product: product.id, id })))
+  const publish = (id: string | null, done: string) =>
+    run(async () => {
+      setPublished(await api<Record<string, string>>(accessKey, 'publish', { product: product.id, id }))
+      setNotice(done)
+    })
+
+  const number = versions.findIndex((v) => v.id === current) + 1
 
   return (
     <div className="flex flex-col gap-6">
@@ -129,26 +141,37 @@ function Workshop({ accessKey, product }: { accessKey: string; product: Product 
         {error && <Alert>{error}</Alert>}
       </form>
 
+      <div role="status" className="flex flex-col gap-1 rounded-xl border p-4 text-sm">
+        <p className="font-semibold">
+          Сейчас на сайте: {!current ? 'исходное фото' : number ? `версия ${number}` : 'новая версия'}
+        </p>
+        {notice && (
+          <p className="flex items-center gap-2 text-green-700 dark:text-green-400">
+            <CheckIcon className="size-4 shrink-0" /> {notice} Посетители увидят изменение примерно через минуту.
+          </p>
+        )}
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <Card className="gap-3 overflow-hidden p-3">
+        <Card className={cn('gap-3 overflow-hidden p-3', !current && 'border-green-600 ring-2 ring-green-600')}>
           <div className="aspect-square overflow-hidden rounded-md border bg-neutral-100">
             <img className={cn('size-full', product.fit === 'contain' ? 'object-contain p-[6%] mix-blend-multiply' : 'object-cover')} src={product.photo} alt={`Исходное фото: ${product.title}`} />
           </div>
           <div className="flex items-center justify-between gap-2">
             <strong className="text-sm">Исходное фото</strong>
-            {!current && <Badge>На сайте</Badge>}
+            {!current && <PublishedBadge />}
           </div>
-          {current && <Button variant="outline" disabled={busy} onClick={() => publish(null)}>Вернуть на сайт</Button>}
+          {current && <Button variant="outline" disabled={busy} onClick={() => publish(null, 'Исходное фото возвращено на сайт.')}>Вернуть на сайт</Button>}
         </Card>
 
         {[...versions].reverse().map((version, i) => (
-          <Card key={version.id} className="gap-3 overflow-hidden p-3">
+          <Card key={version.id} className={cn('gap-3 overflow-hidden p-3', current === version.id && 'border-green-600 ring-2 ring-green-600')}>
             <div className="aspect-square overflow-hidden rounded-md border bg-neutral-100">
               <img className="size-full object-cover" src={photoUrl(version.id)} alt={`Версия ${versions.length - i}: ${version.prompt}`} />
             </div>
             <div className="flex items-center justify-between gap-2">
               <strong className="text-sm">Версия {versions.length - i}</strong>
-              {current === version.id && <Badge>На сайте</Badge>}
+              {current === version.id && <PublishedBadge />}
             </div>
             <div className="flex-1 text-sm">
               <p>{version.prompt}</p>
@@ -157,7 +180,9 @@ function Workshop({ accessKey, product }: { accessKey: string; product: Product 
             <Button asChild variant="outline">
               <a href={photoUrl(version.id)} download={`${product.id}-${versions.length - i}.jpg`}><DownloadIcon /> Скачать</a>
             </Button>
-            <Button disabled={busy || current === version.id} onClick={() => publish(version.id)}>Заменить на сайте</Button>
+            <Button disabled={busy || current === version.id} onClick={() => publish(version.id, `Версия ${versions.length - i} опубликована на сайте.`)}>
+              {current === version.id ? <><CheckIcon /> Размещено на сайте</> : 'Заменить на сайте'}
+            </Button>
           </Card>
         ))}
       </div>
