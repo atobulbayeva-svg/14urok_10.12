@@ -13,6 +13,7 @@ import { photoUrl, setPublished, usePublished } from './photos.ts'
 import { ProductPhoto } from './ProductPhoto.tsx'
 import { api, explain, sourceImage, type CheckAnswer, type Step, type Version } from './studio-api.ts'
 import { Tournament } from './Tournament.tsx'
+import { NewsControls } from './NewsControls.tsx'
 import { products, type Product } from './products.ts'
 
 function Login({ onLogin }: { onLogin: (key: string) => void }) {
@@ -303,6 +304,8 @@ export function StudioPage() {
         <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Фотостудия</h1>
         {key && <Button variant="outline" size="sm" onClick={() => login('')}>Выйти</Button>}
       </div>
+
+      {key && <NewsControls accessKey={key} />}
 
       {!key ? (
         <Login onLogin={login} />

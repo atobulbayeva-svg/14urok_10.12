@@ -8,6 +8,12 @@
   "ratelimits": [{ "name": "CONSULTANT_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "STUDIO_LIMIT", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }],
   // фото из Фотостудии; хранилище Cloudflare создаст сам при публикации
   "kv_namespaces": [{ "binding": "PHOTOS" }],
+  // новости: раз в день в 08:00 по Астане (03:00 UTC), когда дневной лимит уже обновился
+  "triggers": { "crons": ["0 3 * * *"] },
+  "workflows": [
+    { "name": "tamga-news-run", "binding": "NEWS_RUN", "class_name": "NewsRunWorkflow" },
+    { "name": "tamga-news-story", "binding": "NEWS_STORY", "class_name": "NewsStoryWorkflow" }
+  ],
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]

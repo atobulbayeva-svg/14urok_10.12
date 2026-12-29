@@ -1,0 +1,6 @@
+# Источники новостей (RSS): по одному на строке, «Название | адрес ленты».
+ASI Central (рынок промо-сувениров, англ.) | https://www.asicentral.com/news/rss/
+PPAI (промопродукция, англ.) | https://www.ppai.org/feed/
+Digital Business (бизнес Казахстана) | https://digitalbusiness.kz/feed/
+Капитал (экономика Казахстана) | https://kapital.kz/feed
+Sostav (маркетинг и реклама) | https://www.sostav.ru/rss

@@ -17,6 +17,7 @@ const errors: Record<string, string> = {
   vote: 'ответ непонятен, голос не засчитан.',
   license: 'нужно принять лицензию Meta в Cloudflare.',
   model: 'модель не ответила или недоступна.',
+  'already running': 'Новости уже собираются. Подождите, пока запуск закончится.',
   'no questions': 'В файле check-questions.txt нет вопросов.',
 }
 export const explain = (error: unknown) => errors[error instanceof Error ? error.message : ''] ?? 'Что-то пошло не так. Попробуйте ещё раз.'

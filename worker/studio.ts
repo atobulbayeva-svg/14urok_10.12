@@ -3,7 +3,9 @@ import { heroes, statuePrompt } from '../src/heroes.ts'
 import { products } from '../src/products.ts'
 import { checkPhoto, fixLine } from './check.ts'
 import { questions, rules } from './rules.ts'
-import { improvePrompt, JUDGES, rewritePrompt, vote } from './tournament.ts'
+import { needsLicense, outOfQuota } from './ai.ts'
+import { lastRun, startNews, type NewsEnv } from './news.ts'
+import { improvePrompt, JUDGES, rewritePrompt, sizeQuestion, vote } from './tournament.ts'
 
 const TRANSLATOR = '@cf/google/gemma-4-26b-a4b-it'
 const PAINTER = '@cf/black-forest-labs/flux-2-klein-4b'
@@ -12,7 +14,7 @@ const MAX_PROMPT = 500
 const MAX_IMAGE_CHARS = 1_000_000
 const MAX_VERSIONS = 30
 
-export type StudioEnv = { AI: Ai; PHOTOS: KVNamespace; CONSULTANT_LIMIT?: RateLimit; STUDIO_LIMIT?: RateLimit; STUDIO_PASSWORD?: string }
+export type StudioEnv = NewsEnv & { CONSULTANT_LIMIT?: RateLimit; STUDIO_LIMIT?: RateLimit; STUDIO_PASSWORD?: string }
 // added: строки, дописанные в промпт после проверки, по-русски
 export type Version = { id: string; prompt: string; english: string; created: number; added?: string[] }
 
@@ -37,8 +39,6 @@ function decode(value: string | null) {
 }
 
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '')
-// 4006: закончился бесплатный дневной лимит Workers AI
-const outOfQuota = (error: unknown) => String(error).includes('4006')
 
 const fromBase64 = (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0))
 
@@ -209,22 +209,26 @@ async function duel(env: StudioEnv, step: string, data: Record<string, unknown>,
       const prompt = await rewritePrompt(env.AI, title, text(data.prompt, MAX_PROMPT), image)
       return prompt ? json({ prompt }) : fail('rewrite', 502)
     }
+    if (step === 'size') {
+      if (!image) return fail('bad request', 400)
+      const item = products.find((p) => p.id === product)!
+      return json({ question: await sizeQuestion(env.AI, `${title}. ${item.description}`, image) })
+    }
     if (step === 'improve') {
       const found = await pair(env, data, product)
       if (found instanceof Response) return found
       const next = await improvePrompt(env.AI, title, found.version.english, found.original, found.result)
       return next ? json(next) : fail('fix', 502)
     }
-    const model = JUDGES[Number(data.judge)]
+    const judge = Number(data.judge)
     const count = Number(data.count)
-    if (!image || !model || !Number.isInteger(count) || count < 2 || count > 10) return fail('bad request', 400)
-    const choice = await vote(env.AI, model, title, image, count)
+    if (!image || !JUDGES[judge] || !Number.isInteger(count) || count < 2 || count > 10) return fail('bad request', 400)
+    const choice = await vote(env.AI, judge, title, image, count)
     return choice ? json(choice) : fail('vote', 502)
   } catch (error) {
     console.error(step, error)
     if (outOfQuota(error)) return fail('daily limit', 429)
-    // 5016: модель требует принять лицензию; принимает её только человек
-    if (/5016|submit the prompt .agree/i.test(String(error))) return fail('license', 403)
+    if (needsLicense(error)) return fail('license', 403)
     return fail('model', 502)
   }
 }
@@ -266,7 +270,13 @@ export async function studio(request: Request, env: StudioEnv) {
     return json(await versions(env, product))
   }
 
+  if (request.method === 'GET' && pathname === '/api/studio/news-status') return json(await lastRun(env))
+
   if (request.method !== 'POST' || request.headers.get('origin') !== url.origin) return fail('forbidden', 403)
+  if (pathname === '/api/studio/news-run') {
+    const run = await startNews(env, 'кнопка')
+    return run ? json(run) : fail('already running', 409)
+  }
   const raw = await request.text()
   if (raw.length > MAX_IMAGE_CHARS + 10_000) return fail('too large', 413)
   let data: Record<string, unknown>
@@ -288,7 +298,7 @@ export async function studio(request: Request, env: StudioEnv) {
     if (env.CONSULTANT_LIMIT && !(await env.CONSULTANT_LIMIT.limit({ key: `check:${key}` })).success) return fail('too many requests', 429)
     return pathname === '/api/studio/check' ? check(env, data, product) : fix(env, data, product)
   }
-  const step = /^\/api\/studio\/(rewrite|improve|vote)$/.exec(pathname)?.[1]
+  const step = /^\/api\/studio\/(size|rewrite|improve|vote)$/.exec(pathname)?.[1]
   if (step) {
     if (env.CONSULTANT_LIMIT && !(await env.CONSULTANT_LIMIT.limit({ key: `${step}:${key}` })).success) return fail('too many requests', 429)
     return duel(env, step, data, product)

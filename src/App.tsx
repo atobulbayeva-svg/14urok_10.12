@@ -9,6 +9,7 @@ import { useEffect, useState, type MouseEvent } from 'react'
 import { Consultant, useConversation } from './Consultant.tsx'
 import { StoneMark } from './Logo.tsx'
 import { StudioPage } from './StudioPage.tsx'
+import { NewsPage } from './NewsPage.tsx'
 import { CartPage } from './CartPage.tsx'
 import { ORDER_PHONE, WHATSAPP_URL } from './OrderForm.tsx'
 import { ProductPhoto } from './ProductPhoto.tsx'
@@ -54,7 +55,8 @@ function App() {
   const onCart = path === '/cart'
   const onStudio = path === '/studio'
   // на отдельных страницах ссылки шапки ведут обратно на главную
-  const away = onCart || onStudio
+  const onNews = path === '/news' || path.startsWith('/news/')
+  const away = onCart || onStudio || onNews
   const [sent, setSent] = useState(false)
   const [asking, setAsking] = useState(false)
   // разговор живёт здесь, чтобы не пропадать при закрытии окна
@@ -119,6 +121,9 @@ function App() {
                 <a href={away ? `/${href}` : href} onClick={away ? (e) => go(e, `/${href}`) : undefined}>{label}</a>
               </Button>
             ))}
+            <Button asChild variant="ghost" size="sm">
+              <a href="/news" aria-current={onNews ? 'page' : undefined} onClick={(e) => go(e, '/news')}>Новости</a>
+            </Button>
           </nav>
           <div className="flex items-center gap-2">
             <ThemeToggle />
@@ -136,6 +141,8 @@ function App() {
 
       {onStudio ? (
         <StudioPage />
+      ) : onNews ? (
+        <NewsPage path={path} go={go} />
       ) : onCart ? (
         <CartPage
           cart={cart}

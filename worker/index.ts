@@ -1,6 +1,9 @@
 import { lineSum, MIN_ORDER, products } from '../src/products.ts'
 import { buildDraft, consultant } from './consultant.ts'
+import { newsItem, newsList, startNews } from './news.ts'
 import { studio, type StudioEnv } from './studio.ts'
+
+export { NewsRunWorkflow, NewsStoryWorkflow } from './news.ts'
 
 // Секреты задаются в Cloudflare: Settings → Variables and Secrets
 type Env = StudioEnv & { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string }
@@ -126,6 +129,16 @@ export default {
       if (pathname === '/api/order/confirm') return confirm(request, env)
       if (pathname === '/api/consultant') return consultant(request, env.AI, env.CONSULTANT_LIMIT)
     }
+    const news = request.method === 'GET' && /^\/api\/news(?:\/([0-9a-f-]{36,40}))?$/.exec(pathname)
+    if (news) {
+      if (!news[1]) return json(await newsList(env))
+      const item = await newsItem(env, news[1])
+      return item ? json(item) : json({ error: 'not found' }, 404)
+    }
     return studio(request, env)
+  },
+  // раз в день по расписанию из wrangler.jsonc
+  async scheduled(_controller, env) {
+    await startNews(env, 'расписание')
   },
 } satisfies ExportedHandler<Env>
