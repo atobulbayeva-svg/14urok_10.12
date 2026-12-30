@@ -140,7 +140,7 @@ function One({ id }: { id: string }) {
         <p>{summary.text}</p>
         <Source summary={summary} />
       </article>
-      <Path item={data} />
+      {data.sources.length > 0 && <Path item={data} />}
     </div>
   )
 }

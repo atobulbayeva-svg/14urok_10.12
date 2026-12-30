@@ -1,6 +1,7 @@
 import { lineSum, MIN_ORDER, products } from '../src/products.ts'
 import { buildDraft, consultant } from './consultant.ts'
 import { newsItem, newsList, startNews } from './news.ts'
+import { ownItem, ownNews } from './own-news.ts'
 import { studio, type StudioEnv } from './studio.ts'
 
 export { NewsRunWorkflow, NewsStoryWorkflow } from './news.ts'
@@ -131,8 +132,8 @@ export default {
     }
     const news = request.method === 'GET' && /^\/api\/news(?:\/([0-9a-f-]{36,40}))?$/.exec(pathname)
     if (news) {
-      if (!news[1]) return json(await newsList(env))
-      const item = await newsItem(env, news[1])
+      if (!news[1]) return json([...ownNews, ...(await newsList(env))].sort((a, b) => b.date - a.date))
+      const item = ownItem(news[1]) ?? (await newsItem(env, news[1]))
       return item ? json(item) : json({ error: 'not found' }, 404)
     }
     return studio(request, env)
